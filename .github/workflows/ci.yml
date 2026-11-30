@@ -39,7 +39,7 @@ jobs:
         run: pytest --cov --cov-report=term-missing --cov-report=xml
       - name: Upload coverage
         if: matrix.python == '3.12'
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: coverage-xml
           path: coverage.xml
@@ -60,7 +60,7 @@ jobs:
         run: python -m evals.run
       - name: Enforce quality thresholds (regressions fail the build)
         run: python evals/check_thresholds.py
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: eval-results
           path: evals/results.md
