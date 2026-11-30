@@ -1,11 +1,38 @@
+# Secrets & local config
 .env
+.env.*
+!.env.example
+
+# Runtime data
+data/
+*.db
+*.sqlite
+*.sqlite-wal
+*.sqlite-shm
+
+# Python
 __pycache__/
-
+*.py[cod]
+*.egg-info/
+build/
+dist/
 venv/
-calorie_library.csv
-indian_recipes.csv
+.venv/
 
-task_info.json
-user_info.json
-user_meal_log.json
+# Tooling caches
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+coverage.xml
+htmlcov/
 
+# Personal files that must never be published
+*.pdf
+.claude/
+
+# Editors / OS
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db

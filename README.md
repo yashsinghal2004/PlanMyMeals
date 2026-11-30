@@ -1,144 +1,171 @@
+# PlanMyMeals
 
+[![CI](https://github.com/yashsinghal2004/PlanMyMeals/actions/workflows/ci.yml/badge.svg)](https://github.com/yashsinghal2004/PlanMyMeals/actions/workflows/ci.yml)
+![Python](https://img.shields.io/badge/python-3.10%20|%203.12%20|%203.13-blue)
+![License](https://img.shields.io/badge/license-MIT-green)
 
-# PlanMyMeals 🍽️  
-An AI-powered nutrition assistant system built with **LangGraph**, **FastAPI**, and **OpenAI GPT-4**, helping users create personalized meal plans and track their daily nutrition intake via a smart **Conversation Agent**.
+An AI nutrition assistant that turns plain-English messages into **verified** meal plans and a **calibrated** food log.
+The LLM does language understanding; **code owns every number and every safety decision**.
 
-## Preview: PlanMyMeals – Meal Logging and Personalized Planning
+> *"I'm 28, male, 80 kg, 178 cm, moderately active, want to lose weight, vegetarian"* → daily targets  
+> *"make me a meal plan"* → a one-day plan that provably respects diet + allergies and lands within ~1% of the calorie target  
+> *"I had 2 rotis and chicken for lunch"* → asks which chicken dish, logs it, shows what's left for the day
 
+```
+> I had 2 rotis and chicken for lunch
+By "chicken" did you mean:
+  1. Chicken Biryani (1 plate, 480 kcal)
+  2. Grilled Chicken Breast (150 g, 235 kcal)
+  3. Chicken Sandwich (1 sandwich, 360 kcal)
+Reply with a number, or say "skip".
+> 1
+Logged:
+  - 2 x Plain Roti (lunch): 240 kcal
+  - 1 x Chicken Biryani (lunch): 480 kcal
+Today: 720 / 2255 kcal (1535 kcal left) | protein 32/144 g | carbs 100/279 g | fat 21/63 g
+```
 
+## Why this isn't "just a ChatGPT wrapper"
 
-### 1. User Logging  
-_Users can easily enter their personal details and dietary preferences to set up a personalized profile, enabling tailored meal planning and accurate tracking._
+| Concern | What most demos do | What this project does |
+|---|---|---|
+| **Correctness of numbers** | Ask the LLM for calories | BMR/TDEE/macros and all portions are computed by deterministic, unit-tested code |
+| **Structured output** | `json.loads()` on free text | Schema-constrained structured outputs (Pydantic) + every value re-validated as untrusted input |
+| **Safety** | Hope the prompt works | "LLM proposes, code verifies": the LLM only sees a pre-filtered safe candidate pool, and an independent verifier re-checks every plan. A hostile LLM is part of the test suite |
+| **Resilience** | Crashes when the API is down | Automatic fallback to an offline analyzer and algorithmic planner; the app runs with no API key at all |
+| **State** | Global JSON files shared by everyone | Per-user SQL data + per-user LangGraph checkpoints in SQLite; survives restarts (tested) |
+| **Retrieval** | Substring match | Hybrid BM25 + fuzzy (+ optional dense embeddings) fused with RRF, with an *ask-vs-guess* decision calibrated on a labelled set |
+| **Quality evidence** | "Works well" | A reproducible evaluation harness whose thresholds gate CI |
+| **Health domain** | Ignored | Crisis/eating-disorder screening, minors and underweight gating, calorie floors, capped deficits, disclaimers |
 
-![User Logging Screenshot](user_logging_info.png)
+## Architecture
 
----
+```mermaid
+flowchart LR
+    UI[Web UI / REST client] -->|JWT| API[FastAPI<br/>auth, rate limit, request IDs]
+    API --> G
 
-### 2. Meal Planning  
-_Meal plans are intelligently generated based on the user’s profile, preferences, and nutritional goals to support healthy and goal-oriented eating._
+    subgraph G[LangGraph workflow - checkpointed per user]
+        direction TB
+        guard[guard<br/>safety screen] --> pend{pending<br/>question?}
+        pend -->|yes| choice[resolve_choice]
+        pend -->|no| analyze[analyze<br/>LLM -> TurnAnalysis]
+        choice -->|not an answer| analyze
+        analyze --> prof[apply_profile<br/>validate + persist]
+        prof --> route{intent}
+        route --> n1[profile] & n2[plan] & n3[log] & n4[progress] & n5[help]
+    end
 
-![Meal Plan Screenshot](meal_planning.png)
+    n2 --> PL[PlanningService<br/>propose -> filter -> fit -> verify]
+    n3 --> TR[TrackingService<br/>hybrid retrieval + resolve]
+    PL & TR --> DB[(SQLAlchemy async<br/>users, profiles, logs, plans)]
+    G --> CK[(SQLite checkpoints<br/>history + pending clarification)]
+    analyze -.-> LLM{{OpenAI structured outputs}}
+    analyze -.->|on any failure| RB[rule-based analyzer]
+```
 
----
+Layers (dependencies point inward only): `api` → `graph` → `services` → `domain` (pure, no I/O). See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for the design decisions and trade-offs.
 
-### 3. Meal Tracking  
-_Users can track their daily meals effortlessly, with helpful feedback that keeps them aligned with their nutrition goals and progress._
+## Evaluation (reproducible: `python -m evals.run`)
 
-![Meal Tracking Screenshot](meal_tracking.png)
+Numbers below are produced by the harness in [`evals/`](evals) and enforced in CI by [`evals/check_thresholds.py`](evals/check_thresholds.py).
 
----
+**Food retrieval**: 100 labelled queries (aliases, plurals, typos, descriptive phrases) over 120 foods
 
-## Tech Stack
+| Retriever | top-1 | recall@3 | MRR |
+|---|---|---|---|
+| BM25 only | 88.0% | 93.0% | 0.903 |
+| Fuzzy only | 97.0% | 97.0% | 0.970 |
+| **Hybrid (BM25 + fuzzy, RRF)** | **99.0%** | **100.0%** | **0.995** |
 
-- **Backend**: FastAPI  
-- **AI Agents**: LangGraph + OpenAI GPT-4  
-- **Interface**:  HTML-based (`index.html`)  
-- **Storage**: CSV-based Food & Recipe Databases
+Meal-logger decision calibration: auto-resolve **precision 100%** at 95% coverage; 5/5 generic queries ("chicken", "curry") trigger a clarifying question instead of a guess; 6/6 unsupported foods are never silently logged.
 
+**Meal planner**: 300 synthetic users (random age/sex/size/activity/goal/diet/allergies)
 
----
+| Metric | Algorithmic planner | Adversarial-LLM stress test* |
+|---|---|---|
+| Diet/allergy violations | **0** | **0** |
+| Unsafe foods proposed → blocked | n/a | **651 → 651** |
+| Calorie error (mean / p95) | 0.96% / 2.7% | 1.04% / 2.2% |
+| Plans within 10% of calorie target | 99.7% | 99.0% |
 
+\*An "LLM" that proposes random foods from the *whole* catalogue, including ones unsafe for that user.
 
-## System Stats & Data Overview
+**Honest caveats**
+- The catalogue is a 120-item **sample dataset** (typical-serving values compiled for demonstration), not a clinical database. Swap `foods.csv` for USDA FoodData Central / IFCT for production.
+- Language-understanding cases (31) were written alongside the rule-based analyzer, so its 100% is a regression suite, not a generalisation benchmark. Run `python -m evals.run --llm openai` to evaluate the OpenAI analyzer on the same cases.
+- Retrieval's hybrid-vs-fuzzy gain (99% vs 97%) is 2 queries out of 100; treat it as "never worse", not "proven better". Dense embeddings (`PMM_USE_EMBEDDINGS=true`) are implemented and unit-tested with a stub but not benchmarked here.
+- Macro balance is the weakest area: plans overshoot protein (~+19%) and undershoot fat (~-45%) versus targets because the sample catalogue is low-fat. Calories, safety and variety are the guarantees. A macro-aware LP/ILP solver is the next step.
 
-- **12 states** (as defined in the system's state machine)
-- **4 specialized agents**: Conversation, Manager, Meal Plan, Meal Track
-- **35+ structured JSON parameters** (across 3 config files)
-- **3 configuration files**: `user_info`, `task_info`, `meal_log`
-- **600+ food entries from 2 comprehensive databases**: Calorie Library & Indian Recipes
+## Quick start
 
+```bash
+git clone https://github.com/yashsinghal2004/PlanMyMeals && cd PlanMyMeals
+python -m venv venv && source venv/bin/activate      # Windows: venv\Scripts\activate
+pip install -e ".[dev]"
+python -m planmymeals                                 # http://127.0.0.1:8000  (docs at /docs)
+```
 
----
+It works immediately with **no API key** (offline rule-based analyzer). To use OpenAI, put `OPENAI_API_KEY=...` in `.env` (see `.env.example`).
 
-## 🌟 Features
+**Docker**
+```bash
+export PMM_JWT_SECRET=$(python -c "import secrets; print(secrets.token_urlsafe(48))")
+docker compose up --build
+```
+The image is multi-stage, runs as a non-root user, persists data in a volume and has a health check.
 
-###  Multi-Agent AI System
-- **Conversation Agent**: Manages all user interactions through a dynamic chat interface.
-- **Manager Agent**: Coordinates between specialized agents.
-- **Meal Plan Agent**: Generates custom meal plans using extensive food data.
-- **Meal Track Agent**: Records and evaluates nutritional intake based on user logs.
+**Developer commands** (`make check` runs everything CI runs): `make lint | type | test | cov | eval | run`
 
-### Comprehensive Nutrition Management
-- **Smart Food Database**: 600+ food items with detailed nutrition info.
-- **Indian Recipes Database**: Macros calculated for traditional recipes.
-- **Calorie & Macro Calculation**: Includes BMR, TDEE, and dynamic daily targets.
-- **Progress Tracking**: Meal-wise and day-wise insights.
+## API (`/api/v1`, OpenAPI at `/docs`)
 
-### Intelligent Food Recognition
-- **Semantic Food Matching**: Understands food entries from natural language.
-- **Fuzzy Database Search**: Flexible and accurate food lookups.
-- **Manual Entry**: Add custom foods with macros.
+| Method & path | Purpose |
+|---|---|
+| `POST /auth/register`, `/auth/login` | JWT auth (scrypt password hashing, rate-limited) |
+| `POST /chat` | Conversational interface (onboarding, plans, logging, progress) |
+| `GET/PUT /profile`, `GET /profile/targets` | Profile CRUD and computed calorie/macro targets |
+| `POST /meal-plan`, `GET /meal-plan/latest` | Generate / fetch a verified plan |
+| `GET/POST /meals`, `DELETE /meals/{id}`, `GET /history` | Meal log |
+| `GET /foods/search?q=` | Hybrid food search |
+| `DELETE /me` | Right to erasure: removes the account and all data |
+| `GET /health`, `GET /ready` | Liveness / readiness (checks the DB) |
 
-###  Personalized Recommendations
-- **Goal-Based Meal Plans**: Tailored for weight loss, gain, or maintenance.
-- **Dietary Filters**: Vegetarian, vegan, and allergy-aware meal planning.
-- **Activity Integration**: Adjusts plan based on user lifestyle levels.
+## Safety, security & privacy
 
----
+- **Health guardrails** (`domain/safety.py`): crisis and disordered-eating messages short-circuit before any LLM call; plans are blocked for under-18s and for weight-loss at/below healthy BMI; calorie floors (1200/1500) and a 20% deficit cap; pregnancy/medical-condition notices; disclaimer on every plan.
+- **Prompt-injection hygiene**: user text is wrapped as data, model output is schema-constrained and re-validated, and the LLM can never name a food outside the safe pool.
+- **API hardening**: JWT (HS256, `alg=none` rejected, deleted accounts invalidated), scrypt hashing with constant-time compare and user-enumeration timing mitigation, per-IP rate limits (stricter on auth), CORS allow-list, security headers, no stack traces to clients, request-ID correlated structured logs.
+- **Privacy**: per-user data isolation (tested), `DELETE /me` erases everything, no user data is sent to OpenAI beyond the current message and the filtered food list.
 
+## Testing & CI
 
-## 🚀 Quick Start
+125 tests (`pytest`, 92% coverage, 80% gate): unit tests per layer, catalogue integrity checks, property-style planner tests across 36 profile combinations, security primitives, and full-stack API flows including LLM outage, malicious LLM output, cross-user isolation, and persistence across restarts.
+GitHub Actions runs ruff, mypy, tests on Python 3.10/3.12/3.13, the evaluation gates, `pip-audit`, and a Docker build + smoke test.
 
-### Prerequisites
-- Python 3.8+
-- OpenAI API Key
+## Project layout
 
-### 🔧 Installation
+```
+src/planmymeals/
+  domain/      pure business logic: models, nutrition maths, safety rules, planner (no I/O)
+  retrieval/   BM25 + fuzzy + optional dense search, RRF fusion, resolve-or-ask decision
+  llm/         LLM port, OpenAI structured-output client, rule-based fallback, resilience wrapper
+  services/    use-cases: auth, profile, tracking, planning
+  graph/       LangGraph workflow, presenters
+  db/          SQLAlchemy 2.0 async models + repositories (all queries user-scoped)
+  api/         FastAPI app factory, middleware, routes, schemas
+  web/         dependency-free single-page UI
+evals/         labelled datasets, harness, CI threshold gate
+tests/         unit + end-to-end tests
+```
 
-1. **Clone the repository**
-   ```bash
-   git clone https://github.com/manya-gangoli/PlanMyMeals.git
-   cd PlanMyMeals
-   ```
+## Limitations & roadmap
 
-2. **Install dependencies**
-   ```bash
-   pip install -r requirements.txt
-   ```
+Single-process rate limiter and SQLite (swap for Redis/Postgres + Alembic to scale horizontally) · tokens are not streamed · one-day plans only (no weekly planning/grocery list) · macro-aware solver · USDA/IFCT-backed catalogue · photo-based logging · LLM tracing (Langfuse/OpenTelemetry).
 
-3. **Set up environment variables**
-   ```bash
-   echo "OPENAI_API_KEY=your-openai-api-key-here" > .env
-   ```
+## Disclaimer
 
+PlanMyMeals provides general nutrition information, **not medical advice**. Consult a qualified professional before changing your diet.
 
-4. **Add Food Databases (Private)**
-   - `calorie_library.csv` – Place in root folder *(this file is privately curated and **won’t be made publicly available**)*
-   - `indian_recipes.csv` – Place in root folder *(this file is privately curated and **won’t be made publicly available`)*
+## License
 
-  ⚠️ **Note:** The CSV data files are **proprietary**, compiled through personal research and are **not included** in the public repository. To maintain privacy and data integrity, users must source or compile their own food and recipe databases for full functionality.
-
-
-5. **Run the application**
-
-   **Option A: FastAPI Server (Recommended)**
-   ```bash
-   python PlanMyMealsServer.py
-   ```
-   > Server available at: `http://localhost:8000`
-
-   **Option B: Command-Line Interface**
-   ```bash
-   python main.py
-   ```
-
----
-
-## 📱 Web Interface
-
-### 🔗 Interactive Chat Interface  
-Accessible at:  
-`http://localhost:8000/static/index.html`  
-
-
-
----
-
-
-## Contributing
-Feel free to fork, improve, and create pull requests. Contributions are welcome!
-
----
-
-##  Contact
-For any doubts or collaboration requests, feel free to reach out via GitHub Issues.
+MIT

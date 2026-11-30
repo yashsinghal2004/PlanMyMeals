@@ -1,0 +1,111 @@
+{"query": "chapati", "expect": "Plain Roti"}
+{"query": "phulka", "expect": "Plain Roti"}
+{"query": "rotis", "expect": "Plain Roti"}
+{"query": "paratha", "expect": "Plain Paratha"}
+{"query": "aloo paratha", "expect": "Aloo Paratha"}
+{"query": "idly", "expect": "Idli"}
+{"query": "dosai", "expect": "Plain Dosa"}
+{"query": "masala dosa", "expect": "Masala Dosa"}
+{"query": "sambhar", "expect": "Sambar"}
+{"query": "aval", "expect": "Poha"}
+{"query": "oats", "expect": "Oatmeal"}
+{"query": "porridge", "expect": "Oatmeal"}
+{"query": "boiled eggs", "expect": "Boiled Egg"}
+{"query": "egg bhurji", "expect": "Scrambled Eggs"}
+{"query": "omelette", "expect": "Masala Omelette"}
+{"query": "anda curry", "expect": "Egg Curry"}
+{"query": "brown bread", "expect": "Whole Wheat Bread"}
+{"query": "greek yoghurt", "expect": "Greek Yogurt"}
+{"query": "dahi", "expect": "Curd"}
+{"query": "doodh", "expect": "Milk"}
+{"query": "soya milk", "expect": "Soy Milk"}
+{"query": "cottage cheese", "expect": "Paneer"}
+{"query": "palak paneer", "expect": "Palak Paneer"}
+{"query": "butter paneer", "expect": "Paneer Butter Masala"}
+{"query": "tofu", "expect": "Tofu Stir Fry"}
+{"query": "daal", "expect": "Dal Tadka"}
+{"query": "dal makhani", "expect": "Dal Makhani"}
+{"query": "rajma", "expect": "Rajma Masala"}
+{"query": "chole", "expect": "Chana Masala"}
+{"query": "moong", "expect": "Moong Dal"}
+{"query": "sprouts", "expect": "Sprouts Salad"}
+{"query": "humus", "expect": "Hummus"}
+{"query": "rice", "expect": "Steamed Rice"}
+{"query": "chawal", "expect": "Steamed Rice"}
+{"query": "brown rice", "expect": "Brown Rice"}
+{"query": "pulao", "expect": "Vegetable Pulao"}
+{"query": "veg biryani", "expect": "Vegetable Biryani"}
+{"query": "khichdi", "expect": "Khichdi"}
+{"query": "quinoa", "expect": "Quinoa"}
+{"query": "spaghetti", "expect": "Whole Wheat Pasta"}
+{"query": "naan", "expect": "Naan"}
+{"query": "bajra roti", "expect": "Bajra Roti"}
+{"query": "chicken breast", "expect": "Grilled Chicken Breast"}
+{"query": "chicken curry", "expect": "Chicken Curry"}
+{"query": "tandoori", "expect": "Tandoori Chicken"}
+{"query": "murgh makhani", "expect": "Butter Chicken"}
+{"query": "salmon", "expect": "Grilled Salmon"}
+{"query": "shrimp curry", "expect": "Prawn Masala"}
+{"query": "lamb curry", "expect": "Mutton Curry"}
+{"query": "okra", "expect": "Bhindi Masala"}
+{"query": "eggplant bharta", "expect": "Baingan Bharta"}
+{"query": "salad", "expect": "Green Salad"}
+{"query": "raita", "expect": "Cucumber Raita"}
+{"query": "broccoli", "expect": "Steamed Broccoli"}
+{"query": "sweet potato", "expect": "Boiled Sweet Potato"}
+{"query": "bhutta", "expect": "Corn on the Cob"}
+{"query": "banana", "expect": "Banana"}
+{"query": "apple", "expect": "Apple"}
+{"query": "santra", "expect": "Orange"}
+{"query": "aam", "expect": "Mango"}
+{"query": "tarbooz", "expect": "Watermelon"}
+{"query": "anar", "expect": "Pomegranate"}
+{"query": "badam", "expect": "Almonds"}
+{"query": "kaju", "expect": "Cashews"}
+{"query": "mungfali", "expect": "Roasted Peanuts"}
+{"query": "makhana", "expect": "Makhana"}
+{"query": "whey", "expect": "Whey Protein Shake"}
+{"query": "samosa", "expect": "Samosa"}
+{"query": "khaman dhokla", "expect": "Dhokla"}
+{"query": "chai", "expect": "Masala Chai"}
+{"query": "coffee", "expect": "Black Coffee"}
+{"query": "nariyal pani", "expect": "Coconut Water"}
+{"query": "lassi", "expect": "Sweet Lassi"}
+{"query": "chaas", "expect": "Buttermilk"}
+{"query": "pancake", "expect": "Pancakes"}
+{"query": "cornflakes", "expect": "Cornflakes with Milk"}
+{"query": "muesli", "expect": "Muesli with Yogurt"}
+{"query": "pav bhaji", "expect": "Pav Bhaji"}
+{"query": "rasam", "expect": "Rasam"}
+{"query": "pizza", "expect": "Margherita Pizza"}
+{"query": "fries", "expect": "French Fries"}
+{"query": "panner", "expect": "Paneer", "kind": "typo"}
+{"query": "chiken curry", "expect": "Chicken Curry", "kind": "typo"}
+{"query": "banan", "expect": "Banana", "kind": "typo"}
+{"query": "brocoli", "expect": "Steamed Broccoli", "kind": "typo"}
+{"query": "samoosa", "expect": "Samosa", "kind": "typo"}
+{"query": "oatmeel", "expect": "Oatmeal", "kind": "typo"}
+{"query": "hummous", "expect": "Hummus", "kind": "typo"}
+{"query": "quinua", "expect": "Quinoa", "kind": "typo"}
+{"query": "scrambeled eggs", "expect": "Scrambled Eggs", "kind": "typo"}
+{"query": "chicken", "ambiguous": true}
+{"query": "curry", "ambiguous": true}
+{"query": "fish", "ambiguous": true}
+{"query": "soup", "ambiguous": true}
+{"query": "sandwich", "ambiguous": true}
+{"query": "sushi", "unknown": true}
+{"query": "tacos", "unknown": true}
+{"query": "ramen", "unknown": true}
+{"query": "lasagna", "unknown": true}
+{"query": "xqzvw", "unknown": true}
+{"query": "ice cream", "unknown": true}
+{"query": "spinach and paneer curry", "expect": "Palak Paneer", "kind": "descriptive"}
+{"query": "potato filled dosa", "expect": "Masala Dosa", "kind": "descriptive"}
+{"query": "kidney bean curry", "expect": "Rajma Masala", "kind": "descriptive"}
+{"query": "grilled salmon fillet", "expect": "Grilled Salmon", "kind": "descriptive"}
+{"query": "lentil vegetable stew", "expect": "Sambar", "kind": "descriptive"}
+{"query": "yoghurt with muesli", "expect": "Muesli with Yogurt", "kind": "descriptive"}
+{"query": "scrambled paneer", "expect": "Paneer Bhurji", "kind": "descriptive"}
+{"query": "rice with lemon", "expect": "Lemon Rice", "kind": "descriptive"}
+{"query": "peanut butter on toast", "expect": "Peanut Butter Toast", "kind": "descriptive"}
+{"query": "fried rice with egg", "expect": "Egg Fried Rice", "kind": "descriptive"}

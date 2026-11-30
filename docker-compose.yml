@@ -1,0 +1,17 @@
+services:
+  app:
+    build: .
+    ports:
+      - "8000:8000"
+    environment:
+      # Required in prod: generate with `python -c "import secrets; print(secrets.token_urlsafe(48))"`
+      PMM_JWT_SECRET: ${PMM_JWT_SECRET:?set PMM_JWT_SECRET in your shell or .env}
+      # Optional: enables the OpenAI analyzer + planner. Without it the app runs fully offline.
+      OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+      PMM_CORS_ORIGINS: '["http://localhost:8000"]'
+    volumes:
+      - pmm-data:/data
+    restart: unless-stopped
+
+volumes:
+  pmm-data:
