@@ -3,8 +3,8 @@
 .env.*
 !.env.example
 
-# Runtime data
-data/
+# Runtime data (root only; keep src/planmymeals/data tracked)
+/data/
 *.db
 *.sqlite
 *.sqlite-wal
