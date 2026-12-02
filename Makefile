@@ -1,30 +1,25 @@
-.PHONY: install lint format type test cov eval check run docker
+.PHONY: install dev backend frontend check check-backend check-frontend up down
 
-install:
-	pip install -e ".[dev]"
+install:           ## install both apps
+	$(MAKE) -C backend install
+	cd frontend && npm ci
 
-lint:
-	ruff check src tests evals
+backend:           ## API on :8000
+	$(MAKE) -C backend run
 
-format:
-	ruff format src tests evals
+frontend:          ## web app on :3000 (needs the API running)
+	cd frontend && npm run dev
 
-type:
-	mypy src
+check: check-backend check-frontend  ## everything CI runs
 
-test:
-	pytest
+check-backend:
+	$(MAKE) -C backend check
 
-cov:
-	pytest --cov --cov-report=term-missing
+check-frontend:
+	cd frontend && npm run check
 
-eval:
-	python -m evals.run && python evals/check_thresholds.py
-
-check: lint type test eval  ## everything CI runs
-
-run:
-	python -m planmymeals
-
-docker:
+up:                ## whole stack with Docker: web :3000, API :8000, MCP :8001, Redis
 	docker compose up --build
+
+down:
+	docker compose down

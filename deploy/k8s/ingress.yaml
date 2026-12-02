@@ -1,0 +1,25 @@
+# The browser only talks to the web app (app.example.com); the web app calls the API over the cluster network, so the
+# API is not exposed publicly. Only the MCP endpoint gets its own host.
+# TLS terminates at the ingress (cert-manager issues certificates). Remote MCP clients require HTTPS.
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: planmymeals
+  namespace: planmymeals
+  annotations:
+    cert-manager.io/cluster-issuer: letsencrypt-prod
+    nginx.ingress.kubernetes.io/proxy-body-size: "1m"
+spec:
+  ingressClassName: nginx
+  tls:
+    - hosts: [app.example.com, mcp.example.com]
+      secretName: planmymeals-tls
+  rules:
+    - host: app.example.com
+      http:
+        paths:
+          - {path: /, pathType: Prefix, backend: {service: {name: planmymeals-web, port: {name: http}}}}
+    - host: mcp.example.com
+      http:
+        paths:
+          - {path: /, pathType: Prefix, backend: {service: {name: planmymeals, port: {name: mcp}}}}

@@ -1,0 +1,92 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "planmymeals"
+version = "2.0.0"
+description = "AI nutrition assistant: LangGraph orchestration, hybrid food retrieval, verified meal plans."
+readme = "README.md"
+requires-python = ">=3.10"
+license = { text = "MIT" }
+dependencies = [
+    "fastapi>=0.115",
+    "uvicorn[standard]>=0.30",
+    "pydantic>=2.7",
+    "pydantic-settings>=2.3",
+    "openai>=1.75",
+    "langgraph>=0.2",
+    "langgraph-checkpoint-sqlite>=2.0",
+    "sqlalchemy[asyncio]>=2.0",
+    "aiosqlite>=0.20",
+    "PyJWT>=2.8",
+    "rapidfuzz>=3.9",
+    "python-dotenv>=1.0",
+    "mcp>=2.3,<3",
+    "redis>=5",
+    "opentelemetry-api>=1.27",
+]
+
+[project.optional-dependencies]
+observability = [
+    "opentelemetry-sdk>=1.27",
+    "opentelemetry-exporter-otlp-proto-http>=1.27",
+    "opentelemetry-instrumentation-fastapi>=0.48b0",
+]
+postgres = ["asyncpg>=0.29"]
+dev = [
+    "pytest>=8",
+    "pytest-asyncio>=0.23",
+    "pytest-cov>=5",
+    "httpx>=0.27",
+    "fakeredis>=2.23",
+    "opentelemetry-sdk>=1.27",
+    "ruff>=0.5",
+    "mypy>=1.10",
+]
+
+[project.scripts]
+planmymeals = "planmymeals.__main__:main"
+planmymeals-mcp = "planmymeals.mcp_server.__main__:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.setuptools.package-data]
+planmymeals = ["data/*.csv"]
+
+[tool.ruff]
+line-length = 120
+target-version = "py310"
+src = ["src", "tests", "evals"]
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B", "SIM", "ASYNC", "S"]
+ignore = ["S101", "B008", "S311"]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/*" = ["S105", "S106"]
+"src/planmymeals/llm/rule_based.py" = ["E501"]  # regex tables read better unwrapped
+
+[tool.mypy]
+python_version = "3.10"
+strict = false
+warn_unused_ignores = true
+warn_redundant_casts = true
+disallow_untyped_defs = true
+ignore_missing_imports = true
+plugins = ["pydantic.mypy"]
+
+[tool.pytest.ini_options]
+asyncio_mode = "auto"
+testpaths = ["tests"]
+addopts = "-q --strict-markers"
+filterwarnings = ["ignore::DeprecationWarning"]
+
+[tool.coverage.run]
+source = ["src/planmymeals"]
+branch = true
+
+[tool.coverage.report]
+show_missing = true
+fail_under = 80

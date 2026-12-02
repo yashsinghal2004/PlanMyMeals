@@ -1,6 +1,21 @@
 services:
-  app:
-    build: .
+  frontend:
+    build: ./frontend
+    ports:
+      - "3000:3000"
+    environment:
+      BACKEND_URL: http://backend:8000   # server-side only; the browser never talks to the API directly
+    depends_on:
+      backend:
+        condition: service_healthy
+    restart: unless-stopped
+  redis:
+    image: redis:7-alpine
+    command: ["redis", "--save", "", "--appendonly", "no"]  # counters only; no persistence needed
+    restart: unless-stopped
+
+  backend:
+    build: ./backend
     ports:
       - "8000:8000"
     environment:
@@ -8,9 +23,42 @@ services:
       PMM_JWT_SECRET: ${PMM_JWT_SECRET:?set PMM_JWT_SECRET in your shell or .env}
       # Optional: enables the OpenAI analyzer + planner. Without it the app runs fully offline.
       OPENAI_API_KEY: ${OPENAI_API_KEY:-}
-      PMM_CORS_ORIGINS: '["http://localhost:8000"]'
+      PMM_CORS_ORIGINS: '["http://localhost:3000"]'
+      PMM_REDIS_URL: redis://redis:6379/0
+      # Set to an OTLP/HTTP collector (e.g. http://otel-collector:4318) to export traces and metrics.
+      OTEL_EXPORTER_OTLP_ENDPOINT: ${OTEL_EXPORTER_OTLP_ENDPOINT:-}
     volumes:
       - pmm-data:/data
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request,sys; sys.exit(0 if urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=2).status == 200 else 1)"]
+      interval: 15s
+      timeout: 3s
+      retries: 5
+    restart: unless-stopped
+
+  mcp:
+    build: ./backend
+    # Remote MCP endpoint (streamable HTTP, stateless, bearer API token on every request).
+    # Put a TLS-terminating reverse proxy in front for anything beyond localhost, and add its public host:port below.
+    command: ["planmymeals-mcp", "http", "--host", "0.0.0.0", "--port", "8001", "--allowed-host", "localhost:8001"]
+    ports:
+      - "127.0.0.1:8001:8001"
+    environment:
+      PMM_JWT_SECRET: ${PMM_JWT_SECRET:?set PMM_JWT_SECRET in your shell or .env}
+      OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+      PMM_MCP_RESOURCE_URL: ${PMM_MCP_RESOURCE_URL:-http://localhost:8001/mcp}
+      PMM_REDIS_URL: redis://redis:6379/0
+      OTEL_EXPORTER_OTLP_ENDPOINT: ${OTEL_EXPORTER_OTLP_ENDPOINT:-}
+    volumes:
+      - pmm-data:/data
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request,sys; sys.exit(0 if urllib.request.urlopen('http://127.0.0.1:8001/health', timeout=2).status == 200 else 1)"]
+      interval: 30s
+      timeout: 3s
+      retries: 3
+    depends_on:
+      - backend
+      - redis
     restart: unless-stopped
 
 volumes:

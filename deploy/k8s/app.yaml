@@ -1,0 +1,93 @@
+# One pod serves the REST API and the MCP endpoint (same image, different command) because they share the
+# SQLite database on one ReadWriteOnce volume. To scale beyond one replica, first move PMM_DATABASE_URL to PostgreSQL
+# (pip install planmymeals[postgres]; postgresql+asyncpg://...) and move the LangGraph checkpoint off SQLite.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: planmymeals
+  namespace: planmymeals
+spec:
+  replicas: 1
+  strategy: {type: Recreate}  # RWO volume: the old pod must release it first
+  selector:
+    matchLabels: {app: planmymeals}
+  template:
+    metadata:
+      labels: {app: planmymeals}
+    spec:
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        fsGroup: 10001
+        seccompProfile: {type: RuntimeDefault}
+      volumes:
+        - name: data
+          persistentVolumeClaim: {claimName: planmymeals-data}
+        - name: tmp
+          emptyDir: {}
+      containers:
+        - name: api
+          image: ghcr.io/yashsinghal2004/planmymeals-backend:latest  # pin a version tag or digest in real deployments
+          command: ["python", "-m", "planmymeals"]
+          env:
+            - {name: PMM_HOST, value: "0.0.0.0"}
+            - {name: PMM_PORT, value: "8000"}
+            - {name: PMM_OTEL_SERVICE_NAME, value: planmymeals-api}
+          envFrom:
+            - configMapRef: {name: planmymeals-config}
+            - secretRef: {name: planmymeals-secrets}
+          ports: [{name: http, containerPort: 8000}]
+          readinessProbe:
+            httpGet: {path: /ready, port: http}
+            periodSeconds: 10
+          livenessProbe:
+            httpGet: {path: /health, port: http}
+            initialDelaySeconds: 15
+            periodSeconds: 20
+          resources:
+            requests: {cpu: 100m, memory: 256Mi}
+            limits: {memory: 512Mi}
+          volumeMounts:
+            - {name: data, mountPath: /data}
+            - {name: tmp, mountPath: /tmp}
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: {drop: ["ALL"]}
+        - name: mcp
+          image: ghcr.io/yashsinghal2004/planmymeals-backend:latest
+          command: ["planmymeals-mcp", "http", "--host", "0.0.0.0", "--port", "8001", "--allowed-host", "mcp.example.com"]
+          env:
+            - {name: PMM_OTEL_SERVICE_NAME, value: planmymeals-mcp}
+          envFrom:
+            - configMapRef: {name: planmymeals-config}
+            - secretRef: {name: planmymeals-secrets}
+          ports: [{name: mcp, containerPort: 8001}]
+          readinessProbe:
+            httpGet: {path: /health, port: mcp}
+            periodSeconds: 10
+          livenessProbe:
+            httpGet: {path: /health, port: mcp}
+            initialDelaySeconds: 15
+            periodSeconds: 20
+          resources:
+            requests: {cpu: 100m, memory: 256Mi}
+            limits: {memory: 512Mi}
+          volumeMounts:
+            - {name: data, mountPath: /data}
+            - {name: tmp, mountPath: /tmp}
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: {drop: ["ALL"]}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: planmymeals
+  namespace: planmymeals
+spec:
+  selector: {app: planmymeals}
+  ports:
+    - {name: http, port: 80, targetPort: http}
+    - {name: mcp, port: 8001, targetPort: mcp}

@@ -1,0 +1,93 @@
+{
+  "generated_at": "2026-12-01 16:51 UTC",
+  "catalog_size": 120,
+  "retrieval": {
+    "n": 100,
+    "configs": {
+      "BM25 only": {
+        "top1": 0.88,
+        "recall@3": 0.93,
+        "mrr": 0.9033333333333333,
+        "misses": [
+          "'tofu' -> Tofu Scramble (want Tofu Stir Fry)",
+          "'moong' -> Moong Dal Chilla (want Moong Dal)",
+          "'chawal' -> Curd Rice (want Steamed Rice)",
+          "'panner' -> None (want Paneer)",
+          "'chiken curry' -> Mutton Curry (want Chicken Curry)",
+          "'banan' -> None (want Banana)",
+          "'brocoli' -> None (want Steamed Broccoli)",
+          "'samoosa' -> None (want Samosa)",
+          "'oatmeel' -> None (want Oatmeal)",
+          "'hummous' -> None (want Hummus)",
+          "'quinua' -> None (want Quinoa)",
+          "'scrambeled eggs' -> Boiled Egg (want Scrambled Eggs)"
+        ]
+      },
+      "Fuzzy only": {
+        "top1": 0.97,
+        "recall@3": 0.97,
+        "mrr": 0.97,
+        "misses": [
+          "'yoghurt with muesli' -> None (want Muesli with Yogurt)",
+          "'rice with lemon' -> None (want Lemon Rice)",
+          "'fried rice with egg' -> None (want Egg Fried Rice)"
+        ]
+      },
+      "Hybrid (BM25 + fuzzy, RRF)": {
+        "top1": 0.99,
+        "recall@3": 1.0,
+        "mrr": 0.995,
+        "misses": [
+          "'potato filled dosa' -> Plain Dosa (want Masala Dosa)"
+        ]
+      }
+    },
+    "decision": {
+      "auto_resolve_precision": 1.0,
+      "auto_resolve_coverage": 0.95,
+      "ambiguous_asked": "5/5",
+      "unknown_rejected": "5/6",
+      "unknown_not_silently_logged": "6/6"
+    }
+  },
+  "extraction": [
+    {
+      "analyzer": "rule_based (offline)",
+      "n": 66,
+      "intent_accuracy": 1.0,
+      "profile_field_accuracy": 1.0,
+      "meal_item_exact_match": 1.0,
+      "p50_latency_ms": 0.2,
+      "failures": []
+    }
+  ],
+  "planner": {
+    "n_profiles": 300,
+    "algorithmic planner (no LLM)": {
+      "hard constraint violations": 0,
+      "unsafe foods proposed / blocked": "n/a",
+      "plans with all 4 meals": "300/300",
+      "calorie error, mean": "0.96%",
+      "calorie error, p95": "2.7%",
+      "plans within 5% of calorie target": "96.7%",
+      "plans within 10% of calorie target": "99.7%",
+      "protein vs target, median": "+18.5%",
+      "fat vs target, median": "-45.3%",
+      "carbs vs target, median": "+16.2%",
+      "distinct foods per day, median": "11"
+    },
+    "adversarial LLM proposals (stress test)": {
+      "hard constraint violations": 0,
+      "unsafe foods proposed / blocked": "651 / 651",
+      "plans with all 4 meals": "300/300",
+      "calorie error, mean": "1.04%",
+      "calorie error, p95": "2.2%",
+      "plans within 5% of calorie target": "98.3%",
+      "plans within 10% of calorie target": "99.0%",
+      "protein vs target, median": "-15.1%",
+      "fat vs target, median": "+2.9%",
+      "carbs vs target, median": "+3.6%",
+      "distinct foods per day, median": "8"
+    }
+  }
+}

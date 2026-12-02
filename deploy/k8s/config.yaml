@@ -1,0 +1,25 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: planmymeals-config
+  namespace: planmymeals
+data:
+  PMM_ENV: "prod"
+  PMM_LOG_JSON: "1"
+  PMM_DATABASE_URL: "sqlite+aiosqlite:////data/planmymeals.db"
+  PMM_CHECKPOINT_PATH: "/data/checkpoints.sqlite"
+  PMM_REDIS_URL: "redis://redis:6379/0"
+  PMM_MCP_RESOURCE_URL: "https://mcp.example.com/mcp"
+  OTEL_EXPORTER_OTLP_ENDPOINT: "http://otel-collector.observability:4318"
+---
+# Example only. Create the real secret out-of-band (kubectl create secret, External Secrets, Sealed Secrets).
+# Never commit real values. Generate a JWT secret with: python -c "import secrets; print(secrets.token_urlsafe(48))"
+apiVersion: v1
+kind: Secret
+metadata:
+  name: planmymeals-secrets
+  namespace: planmymeals
+type: Opaque
+stringData:
+  PMM_JWT_SECRET: "REPLACE_ME"
+  OPENAI_API_KEY: ""

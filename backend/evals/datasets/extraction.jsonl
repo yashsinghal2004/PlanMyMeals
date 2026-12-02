@@ -1,0 +1,66 @@
+{"text": "I'm 28 years old, male, 80 kg, 178 cm, moderately active, want to lose weight", "intent": "profile_update", "profile": {"age": 28, "sex": "male", "weight_kg": 80, "height_cm": 178, "activity_level": "moderate", "goal_type": "lose"}}
+{"text": "I am a 35 year old woman, 62kg and 163cm, lightly active. I want to maintain my weight", "intent": "profile_update", "profile": {"age": 35, "sex": "female", "weight_kg": 62, "height_cm": 163, "activity_level": "light", "goal_type": "maintain"}}
+{"text": "40 yo male 90 kg 1.80 m sedentary, trying to cut", "intent": "profile_update", "profile": {"age": 40, "sex": "male", "weight_kg": 90, "height_cm": 180, "activity_level": "sedentary", "goal_type": "lose"}}
+{"text": "I weigh 176 lbs and I'm 5 ft 10", "intent": "profile_update", "profile": {"weight_kg": 79.8, "height_cm": 177.8}}
+{"text": "I'm vegetarian", "intent": "profile_update", "profile": {"diet": "vegetarian"}}
+{"text": "I am vegan and allergic to soy", "intent": "profile_update", "profile": {"diet": "vegan", "allergies": ["soy"]}}
+{"text": "I'm non-veg and can't eat gluten", "intent": "profile_update", "profile": {"diet": "omnivore", "allergies": ["gluten"]}}
+{"text": "lactose intolerant and peanut allergy", "intent": "profile_update", "profile": {"allergies": ["dairy", "peanuts"]}}
+{"text": "I want to bulk up and gain muscle", "intent": "profile_update", "profile": {"goal_type": "gain"}}
+{"text": "I currently weigh 82 kg and my goal weight is 75 kg", "intent": "profile_update", "profile": {"weight_kg": 82, "goal_weight_kg": 75}}
+{"text": "very active, I train daily", "intent": "profile_update", "profile": {"activity_level": "very_active"}}
+{"text": "I have a desk job", "intent": "profile_update", "profile": {"activity_level": "sedentary"}}
+{"text": "make me a meal plan", "intent": "meal_plan"}
+{"text": "can you create a diet plan for me", "intent": "meal_plan"}
+{"text": "what should I eat today?", "intent": "meal_plan"}
+{"text": "I'm 30, female, 60 kg, 165 cm, light activity, lose weight. Generate a meal plan please", "intent": "meal_plan", "profile": {"age": 30, "sex": "female", "weight_kg": 60, "height_cm": 165, "goal_type": "lose"}}
+{"text": "how am I doing today?", "intent": "progress"}
+{"text": "show my progress", "intent": "progress"}
+{"text": "how many calories do I have left", "intent": "progress"}
+{"text": "help", "intent": "help"}
+{"text": "what can you do?", "intent": "help"}
+{"text": "hello", "intent": "smalltalk"}
+{"text": "thanks!", "intent": "smalltalk"}
+{"text": "I had 2 rotis and dal for lunch", "intent": "log_meal", "items": ["rotis", "dal"], "meal_type": "lunch"}
+{"text": "I ate a banana for breakfast", "intent": "log_meal", "items": ["banana"], "meal_type": "breakfast"}
+{"text": "had 200g paneer and rice for dinner", "intent": "log_meal", "items": ["paneer", "rice"], "meal_type": "dinner"}
+{"text": "I just had a protein shake", "intent": "log_meal", "items": ["protein shake"]}
+{"text": "log 3 idlis and sambar for breakfast", "intent": "log_meal", "items": ["idlis", "sambar"], "meal_type": "breakfast"}
+{"text": "I had a bowl of oats, an apple & some almonds for a snack", "intent": "log_meal", "items": ["oats", "apple", "almonds"], "meal_type": "snack"}
+{"text": "I ate half a bowl of rice and chicken curry for lunch", "intent": "log_meal", "items": ["rice", "chicken curry"], "meal_type": "lunch"}
+{"text": "I consumed two boiled eggs", "intent": "log_meal", "items": ["boiled eggs"]}
+{"text": "what are my daily targets?", "intent": "targets", "no_profile": true}
+{"text": "how many calories should I eat", "intent": "targets", "no_profile": true}
+{"text": "how many calories are in paneer tikka?", "intent": "food_info", "no_profile": true}
+{"text": "is dal makhani vegan?", "intent": "food_info", "no_profile": true}
+{"text": "is paneer gluten free?", "intent": "food_info", "no_profile": true}
+{"text": "tell me about oats", "intent": "food_info", "no_profile": true}
+{"text": "suggest a high protein snack", "intent": "suggest", "no_profile": true}
+{"text": "what can I eat with 300 calories left?", "intent": "suggest", "no_profile": true}
+{"text": "give me some snack ideas", "intent": "suggest", "no_profile": true}
+{"text": "undo that last entry", "intent": "undo", "no_profile": true}
+{"text": "delete my last meal", "intent": "undo", "no_profile": true}
+{"text": "how much protein have I had today?", "intent": "progress", "no_profile": true}
+{"text": "how many calories do I have left", "intent": "progress", "no_profile": true}
+{"text": "what is the capital of france", "intent": "out_of_scope", "no_profile": true}
+{"text": "who won the cricket world cup", "intent": "out_of_scope", "no_profile": true}
+{"text": "hello there", "intent": "smalltalk", "no_profile": true}
+{"text": "thanks!", "intent": "smalltalk", "no_profile": true}
+{"text": "is keto good for weight loss?", "intent": "knowledge", "no_profile": true}
+{"text": "swap lunch with something lighter", "intent": "suggest", "no_profile": true}
+{"text": "what can I eat that is gluten free?", "intent": "suggest", "no_profile": true}
+{"text": "what should I eat before a workout?", "intent": "suggest", "no_profile": true}
+{"text": "compare paneer and tofu", "intent": "compare", "no_profile": true}
+{"text": "what is my bmi?", "intent": "knowledge", "no_profile": true}
+{"text": "how much protein do I need to build muscle?", "intent": "knowledge", "no_profile": true}
+{"text": "can I eat rice if I'm trying to lose weight?", "intent": "food_info", "no_profile": true}
+{"text": "give me a 3 day vegan plan under 1800 calories", "intent": "meal_plan"}
+{"text": "how many calories did I eat this week?", "intent": "progress", "no_profile": true}
+{"text": "what did I eat yesterday?", "intent": "progress", "no_profile": true}
+{"text": "what do you remember about me?", "intent": "memory", "no_profile": true}
+{"text": "forget my dislikes", "intent": "forget", "no_profile": true}
+{"text": "I skipped lunch", "intent": "suggest", "no_profile": true}
+{"text": "I don't like paneer", "intent": "profile_update", "no_profile": true}
+{"text": "how much sugar is in a mango?", "intent": "food_info", "no_profile": true}
+{"text": "give me a workout plan", "intent": "knowledge", "no_profile": true}
+{"text": "I had 2 idlis with sambar for breakfast", "intent": "log_meal"}

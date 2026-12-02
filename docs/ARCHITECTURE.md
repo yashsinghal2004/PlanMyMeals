@@ -69,3 +69,41 @@ covers ≥75% of the query tokens or is a ≥80 strict typo match: "ice cream" m
 - **Sample catalogue, SQLite, in-memory rate limiter**: chosen so the project runs with zero infrastructure; each has a documented swap path.
 - **No token streaming**: replies are assembled from structured results rather than generated, so there is nothing to stream; streaming would matter once free-form LLM prose is added.
 - **`create_all` instead of Alembic**: fine for a single-schema demo; migrations are the first step before any real deployment.
+
+## MCP interface (`backend/src/planmymeals/mcp_server/`)
+
+A third front door beside the REST API and the web chat. It is a thin adapter: every tool calls the same services
+(`ProfileService`, `TrackingService`, `PlanningService`) through the `Container`, so guardrails are not duplicated.
+
+- **Identity**: a credential is verified into a `user_id` before any tool body runs (`identity.py`). Accepted: revocable
+  `pmm_` API tokens (`services/tokens.py`, SHA-256 digest at rest, DB-checked on use) and the login JWT. Tools never take a
+  user id. stdio mode pins the identity at startup and re-verifies every 60 s; HTTP mode verifies per request.
+- **Cross-cutting wrapper** (`PlanMyMealsMCP.call`): rate limit, audit log (pseudonymous user hash, tool, outcome, ms),
+  and error hygiene (internals never leak to the client).
+- **Safety**: free text is screened by `domain.safety.screen_message`; plan requests go through `evaluate_plan_gate` and
+  `verify_plan`; refusals are structured results so agents relay instead of retrying.
+- **Transports**: stdio (one user per process) and stateless streamable HTTP behind DNS-rebinding protection.
+- **Rate limiting**: `RateLimiter` protocol with an in-memory sliding window and a Redis fixed-window implementation
+  (selected by `PMM_REDIS_URL`; fails open so a cache outage cannot take the product down).
+- **Telemetry** (`core/telemetry.py`): OpenTelemetry API everywhere, SDK + OTLP exporters only when an endpoint is
+  configured. Tool spans/metrics are recorded in `PlanMyMealsMCP.call`, so every tool is covered uniformly.
+- **Multi-day plans**: `PlanningService.generate(days)` builds each day through the same gate + verifier, with the previous
+  two days' foods passed as a soft `avoid` set for variety. Day 1 is stored as a plain plan; later days ride along in
+  `extra_days`, so older readers keep working.
+- **Not included**: OAuth 2.1 authorization server (use an IdP and plug it into `JwtTokenVerifier`).
+
+## Frontend (`frontend/`)
+
+Next.js (App Router, TypeScript, Tailwind) is a fourth front door. It holds no business logic: the assistant, safety gates and
+numbers all live in the backend.
+
+- **Backend-for-frontend.** `src/app/api/auth/[action]` exchanges credentials for the backend JWT and stores it in an
+  HttpOnly, SameSite=Lax cookie (`Secure` in production). `src/app/api/v1/[...path]` proxies every other call to FastAPI and
+  adds the bearer token server-side, so the browser never sees the token and no CORS setup is needed. An upstream 401 clears
+  the cookie.
+- **Route protection.** `src/proxy.ts` redirects unauthenticated visitors away from `/chat`, `/dashboard`, `/profile` and
+  `/privacy`. It only checks that a cookie exists; the backend still verifies the token on every request.
+- **Data fetching.** TanStack Query on the client; the chat screen invalidates the cache after every reply so the dashboard and
+  profile reflect what the assistant just did.
+- **Deployment.** `output: "standalone"` gives a small Node image. It is stateless and scales horizontally; the API stays
+  private inside the cluster and only the MCP endpoint is exposed on its own host.

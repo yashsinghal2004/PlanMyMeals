@@ -1,0 +1,48 @@
+# Next.js web app. Stateless, so it can scale horizontally. It reaches the API through the in-cluster Service.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: planmymeals-web
+  namespace: planmymeals
+spec:
+  replicas: 2
+  selector:
+    matchLabels: {app: planmymeals-web}
+  template:
+    metadata:
+      labels: {app: planmymeals-web}
+    spec:
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        seccompProfile: {type: RuntimeDefault}
+      containers:
+        - name: web
+          image: ghcr.io/yashsinghal2004/planmymeals-frontend:latest  # pin a version tag or digest in real deployments
+          env:
+            - {name: BACKEND_URL, value: "http://planmymeals.planmymeals.svc.cluster.local"}
+          ports: [{name: http, containerPort: 3000}]
+          readinessProbe:
+            httpGet: {path: /api/health, port: http}
+            periodSeconds: 10
+          livenessProbe:
+            httpGet: {path: /api/health, port: http}
+            initialDelaySeconds: 10
+            periodSeconds: 20
+          resources:
+            requests: {cpu: 100m, memory: 128Mi}
+            limits: {memory: 384Mi}
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: {drop: ["ALL"]}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: planmymeals-web
+  namespace: planmymeals
+spec:
+  selector: {app: planmymeals-web}
+  ports:
+    - {name: http, port: 80, targetPort: http}
