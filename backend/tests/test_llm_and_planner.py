@@ -216,3 +216,53 @@ async def test_half_a_bowl_of():
     a = await llm.analyze_turn("I ate half a bowl of rice for lunch", [])
     (item,) = a.meal_items
     assert (item.name, item.quantity, item.unit) == ("rice", 0.5, "bowl")
+
+
+@pytest.mark.parametrize(
+    ("text", "intent"),
+    [
+        ("what is my name", Intent.MEMORY),
+        ("what are my details?", Intent.MEMORY),
+        ("show my profile", Intent.MEMORY),
+        ("what else can u do?", Intent.HELP),
+        ("how can you help me", Intent.HELP),
+        ("what do you remember about me", Intent.MEMORY),
+    ],
+)
+async def test_profile_and_capability_questions_are_understood(text, intent):
+    assert (await RuleBasedLLM().analyze_turn(text, [])).intent == intent
+
+
+async def test_bare_slot_answers_fill_activity_and_goal():
+    a = await RuleBasedLLM().analyze_turn("light and want to reduce very minimal weight", [])
+    assert a.profile.activity_level == ActivityLevel.LIGHT
+    assert a.profile.goal_type == GoalType.LOSE
+    assert a.intent == Intent.PROFILE_UPDATE
+
+
+async def test_light_food_requests_do_not_set_activity():
+    a = await RuleBasedLLM().analyze_turn("suggest something light", [])
+    assert a.profile.activity_level is None
+
+
+async def test_json_mode_client_parses_fenced_json_and_rejects_garbage():
+    from planmymeals.llm.schemas import TurnAnalysis
+
+    def reply(content):
+        msg = SimpleNamespace(content=content)
+        return SimpleNamespace(choices=[SimpleNamespace(message=msg)], usage=None)
+
+    client = OpenAIClient(
+        "k", "x-ai/grok-4.1-fast:free", 5, 0, base_url="https://openrouter.ai/api/v1", native_structured_outputs=False
+    )
+    answers = iter([reply('```json\n{"intent": "help"}\n```'), reply("sorry, I cannot do that")])
+
+    async def create(**kwargs):
+        assert kwargs["response_format"] == {"type": "json_object"}
+        return next(answers)
+
+    client._client = SimpleNamespace(chat=SimpleNamespace(completions=SimpleNamespace(create=create)))
+    ok = await client.analyze_turn("what can you do", [])
+    assert isinstance(ok, TurnAnalysis) and ok.intent == Intent.HELP
+    with pytest.raises(LLMError):
+        await client.analyze_turn("hello", [])

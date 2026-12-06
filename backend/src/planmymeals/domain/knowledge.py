@@ -6,6 +6,7 @@ from __future__ import annotations
 import re
 
 from planmymeals.domain.models import GoalType, Profile, StrEnum, Targets
+from planmymeals.domain.nutrition import compute_targets
 
 
 class Topic(StrEnum):
@@ -16,6 +17,8 @@ class Topic(StrEnum):
     DETOX = "detox"
     HYDRATION = "hydration"
     EXERCISE = "exercise"
+    WEIGHT_LOSS = "weight_loss"
+    HEALTHY_WEIGHT = "healthy_weight"
 
 
 UNSUPPORTED_NUTRIENTS = (
@@ -122,11 +125,93 @@ def protein_answer(profile: Profile, targets: Targets | None, conditions: set[st
     return "\n".join(lines) + _REFER
 
 
+BMI_HEALTHY_LOW, BMI_HEALTHY_HIGH, BMI_SOUTH_ASIAN_HIGH = 18.5, 24.9, 23.0
+
+
+def healthy_weight_answer(profile: Profile) -> str:
+    """The weight range for the user's height, computed here so the model never does the arithmetic."""
+    if profile.height_cm is None:
+        return 'I need your height to say what a healthy weight is for you. For example: "I\'m 170 cm" or "5\'8".'
+    m2 = (profile.height_cm / 100) ** 2
+    low, high, asian_high = (round(b * m2) for b in (BMI_HEALTHY_LOW, BMI_HEALTHY_HIGH, BMI_SOUTH_ASIAN_HIGH))
+    lines = [
+        f"For your height ({profile.height_cm:g} cm), a BMI of 18.5 to 24.9 is roughly **{low} to {high} kg**. For "
+        f"people of South Asian descent, risk starts at a lower BMI, so a ceiling closer to {asian_high} kg is "
+        "often used."
+    ]
+    w = profile.weight_kg
+    if w is not None:
+        if w > high:
+            lines.append(f"At {w:g} kg you are about {w - high:.0f} kg above the top of that range.")
+        elif w < low:
+            lines.append(f"At {w:g} kg you are about {low - w:.0f} kg below the bottom of that range.")
+        else:
+            lines.append(f"At {w:g} kg you are inside that range.")
+    lines.append(
+        "This is only a screening range. It ignores muscle, age and body shape, so if you train with weights it can "
+        "overstate your body fat; waist size and how you feel and perform matter too."
+    )
+    return "\n\n".join(lines) + _REFER
+
+
+def weight_loss_answer(profile: Profile, targets: Targets | None, conditions: set[str]) -> str:
+    """Vetted fat-loss guidance. Figures come from the user's own targets or from fixed, reviewed text."""
+    habits = (
+        "- **Lift or train 2 or more days a week and walk daily.** Any increase from where you are now helps.\n"
+        "- **Weigh yourself weekly, not daily,** and look at the trend. Expect about 0.25 to 0.75 kg "
+        "(0.5 to 1.5 lb) a week; faster is not better.\n"
+        "- **Keep meals mostly whole foods and sleep enough:** poor sleep makes hunger harder to manage."
+    )
+    if conditions:
+        return (
+            "Because you've told me about a health condition, I won't give calorie numbers: the right amount "
+            "depends on you and your doctor or dietitian. Habits that help most people:\n\n" + habits + _REFER
+        )
+    bmi = profile.bmi
+    if bmi is not None and bmi < BMI_HEALTHY_LOW:
+        return (
+            f"Your BMI is {bmi:.1f}, which is below the healthy range, so losing weight isn't advisable. If you're "
+            "worried about your weight or your eating, please talk to a doctor or a registered dietitian." + _REFER
+        )
+    if not profile.is_complete:
+        names = {"weight_kg": "weight", "height_cm": "height", "goal_type": "goal", "activity_level": "activity level"}
+        need = ", ".join(names.get(f, f.replace("_", " ")) for f in profile.missing_fields)
+        return (
+            f"I can give you numbers that fit you once I know your {need}. For example: \"I'm 28, male, 80 kg, 178 cm, "
+            'moderately active". Until then: a modest calorie deficit, protein at every meal, and regular movement '
+            "are what work."
+        )
+    assert targets is not None
+    plan = targets
+    if profile.goal_type != GoalType.LOSE:  # show what fat loss would look like even if the saved goal is different
+        plan = compute_targets(profile.model_copy(update={"goal_type": GoalType.LOSE}))
+    gap = plan.tdee - plan.calories
+    lines = [
+        "Here's a sensible way to lose fat, using your own numbers:",
+        "",
+        f"- **Eat a modest deficit.** Your maintenance is about {plan.tdee} kcal; aim for "
+        f"**{plan.calories} kcal** a day, about {gap} below.",
+        f"- **Protein at every meal.** Your target is {plan.protein_g} g a day, which helps protect muscle while you "
+        "lose fat.",
+        habits,
+    ]
+    if profile.goal_type != GoalType.LOSE:
+        lines += [
+            "",
+            'Your saved goal is not fat loss yet. Say "set my goal to lose weight" and I\'ll switch your targets.',
+        ]
+    return "\n".join(lines) + _REFER
+
+
 def answer(topic: Topic, profile: Profile, targets: Targets | None, conditions: set[str]) -> str:
     if topic == Topic.BMI:
         return bmi_answer(profile)
     if topic == Topic.PROTEIN_NEED:
         return protein_answer(profile, targets, conditions)
+    if topic == Topic.HEALTHY_WEIGHT:
+        return healthy_weight_answer(profile)
+    if topic == Topic.WEIGHT_LOSS:
+        return weight_loss_answer(profile, targets, conditions)
     return _STATIC[topic]
 
 

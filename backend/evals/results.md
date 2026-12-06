@@ -1,6 +1,6 @@
 # Evaluation results
 
-_Generated 2026-12-01 16:51 UTC (catalogue: 120 foods)_
+_Generated 2026-12-06 16:15 UTC (catalogue: 120 foods)_
 
 ## 1. Food retrieval (100 labelled queries incl. aliases, plurals, typos)
 

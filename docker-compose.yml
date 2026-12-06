@@ -21,8 +21,9 @@ services:
     environment:
       # Required in prod: generate with `python -c "import secrets; print(secrets.token_urlsafe(48))"`
       PMM_JWT_SECRET: ${PMM_JWT_SECRET:?set PMM_JWT_SECRET in your shell or .env}
-      # Optional: enables the OpenAI analyzer + planner. Without it the app runs fully offline.
-      OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+      # Optional: enables the LLM analyzer + planner (OpenRouter free Grok, xAI or OpenAI). Without it the app runs fully offline.
+      LLM_API_KEY: ${LLM_API_KEY:-}
+      PMM_LLM_PROVIDER: ${PMM_LLM_PROVIDER:-auto}
       PMM_CORS_ORIGINS: '["http://localhost:3000"]'
       PMM_REDIS_URL: redis://redis:6379/0
       # Set to an OTLP/HTTP collector (e.g. http://otel-collector:4318) to export traces and metrics.
@@ -45,7 +46,8 @@ services:
       - "127.0.0.1:8001:8001"
     environment:
       PMM_JWT_SECRET: ${PMM_JWT_SECRET:?set PMM_JWT_SECRET in your shell or .env}
-      OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+      LLM_API_KEY: ${LLM_API_KEY:-}
+      PMM_LLM_PROVIDER: ${PMM_LLM_PROVIDER:-auto}
       PMM_MCP_RESOURCE_URL: ${PMM_MCP_RESOURCE_URL:-http://localhost:8001/mcp}
       PMM_REDIS_URL: redis://redis:6379/0
       OTEL_EXPORTER_OTLP_ENDPOINT: ${OTEL_EXPORTER_OTLP_ENDPOINT:-}

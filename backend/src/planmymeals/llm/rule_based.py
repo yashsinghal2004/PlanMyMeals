@@ -43,13 +43,26 @@ _ACTIVITY: list[tuple[ActivityLevel, re.Pattern[str]]] = [
     (ActivityLevel.MODERATE, re.compile(r"moderate(ly)?( active)?|exercise 3|workout 3|gym 3|3-5 (days|times)", _I)),
     (
         ActivityLevel.LIGHT,
-        re.compile(r"\blightly( active)?\b|\blight (active|exercise|activity|workouts?)\b|exercise 1|walk daily", _I),
+        re.compile(
+            r"\blightly( active)?\b|\blight (active|exercise|activity|workouts?)\b|exercise 1|walk daily|"
+            # a bare answer to "what's your activity level?": "light", "I'm light", "light and want to lose weight"
+            r"(?:^|[.,;]|\band\b)\s*light\b(?!\s+(?:meal|snack|food|breakfast|lunch|dinner|dessert))|"
+            r"\b(?:activity|active)(?: level)?\s*(?:is|:)?\s*light\b",
+            _I,
+        ),
     ),
     (ActivityLevel.SEDENTARY, re.compile(r"sedentary|desk job|little (or no )?exercise|inactive", _I)),
 ]
 
 _GOALS: list[tuple[GoalType, re.Pattern[str]]] = [
-    (GoalType.LOSE, re.compile(r"\b(lose|losing|loss|cutting|cut|slim|shed|fat loss|reduce weight|weight loss)\b", _I)),
+    (
+        GoalType.LOSE,
+        re.compile(
+            r"\b(lose|losing|loss|cutting|cut|slim|shed|fat loss|weight loss|leaner|lean down)\b|"
+            r"\b(?:reduc\w*|lower|drop|decrease|trim|burn)\b[^.!?]{0,30}\b(?:weight|fat|belly)\b",
+            _I,
+        ),
+    ),
     (GoalType.GAIN, re.compile(r"\b(gain|gaining|bulk|bulking|build muscle|muscle gain)\b", _I)),
     (GoalType.MAINTAIN, re.compile(r"\b(maintain|maintaining|maintenance|stay (the same|healthy))\b", _I)),
 ]
@@ -86,6 +99,23 @@ def _statement_text(text: str) -> str:
 _TOPICS: list[tuple[Topic, re.Pattern[str]]] = [
     (Topic.BMI, re.compile(r"\bbmi\b|body mass index", _I)),
     (
+        Topic.HEALTHY_WEIGHT,
+        re.compile(
+            r"\b(?:right|ideal|healthy|good|normal|correct|proper) (?:body )?weight\b|\bam i (?:over|under)weight\b", _I
+        ),
+    ),
+    (
+        Topic.WEIGHT_LOSS,
+        re.compile(
+            r"\bhow (?:can|do|should|could|would|to) (?:i |we )?(?:lose|loose|reduce|burn|cut|drop)\b"
+            r".*\b(?:weight|fat|belly|kilos?)\b|"
+            r"\bwhat (?:can|should|do) i do to (?:lose|loose|reduce|burn)\b|"
+            r"\b(?:weight|fat)[- ]loss (?:tips|advice|guide)\b|"
+            r"\btips (?:to|for) (?:lose|loose|losing|loosing) (?:weight|fat)\b",
+            _I,
+        ),
+    ),
+    (
         Topic.PROTEIN_NEED,
         re.compile(
             r"how much protein (?:do|should|must|can) i (?:need|eat|get|take|consume|have)\b(?!.*\b(?:today|so far|left)\b)|"
@@ -117,6 +147,8 @@ _TOPICS: list[tuple[Topic, re.Pattern[str]]] = [
     ),
 ]
 _MEMORY = re.compile(
+    r"what(?:'s| is| are) my (?:details|profile|info|information|stats|data|name)\b|\bwho am i\b|"
+    r"\b(?:show|view|see|tell me)\b.{0,15}\bmy (?:profile|details|info|information|stats)\b|\bmy (?:profile|details)\b|"
     r"what (?:do|did) you (?:remember|know|store|have) (?:about|on) me|what (?:have|did) i (?:told|tell) you|"
     r"\b(?:show|list|see)\b.{0,20}\b(?:what you (?:remember|know)|my (?:saved |stored )?(?:preferences|dislikes|conditions|data))\b|"
     r"\bmy (?:saved |stored )?(?:preferences|dislikes)\b(?!.*\b(?:are|is)\b)",
@@ -236,7 +268,11 @@ _GREETING = re.compile(
     r"(\s+[a-z']+){0,3}[\s!.,]*$",
     _I,
 )
-_HELP = re.compile(r"\b(help|what can you do|how does this work|commands)\b", _I)
+_HELP = re.compile(
+    r"\b(help|how does this work|commands|what (?:else )?(?:can|could) (?:you|u) do|what do (?:you|u) do|"
+    r"how (?:can|could|do) (?:you|u) help|who are you|what are you)\b",
+    _I,
+)
 _PLAN = re.compile(
     r"(meal|diet|food|eating)\s+plan|plan\s+(my|a|for|me)|what should i eat|"
     r"suggest\s+(me\s+)?(a\s+)?(meal|menu)|(create|make|generate|build|give|get|show|need|want|prepare|design|write)\b.{0,40}\bplan\b|\bmenu\b",

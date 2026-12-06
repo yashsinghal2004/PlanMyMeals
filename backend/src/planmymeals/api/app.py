@@ -4,6 +4,7 @@ import logging
 from collections.abc import AsyncIterator
 from contextlib import AsyncExitStack, asynccontextmanager
 from datetime import datetime, timezone
+from typing import Any
 
 from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
@@ -22,7 +23,7 @@ from planmymeals.llm.base import LLMClient
 log = logging.getLogger(__name__)
 
 
-def create_app(settings: Settings | None = None, llm: LLMClient | None = None) -> FastAPI:
+def create_app(settings: Settings | None = None, llm: LLMClient | None = None, chat_model: Any = None) -> FastAPI:
     settings = settings or get_settings()
     configure_logging(settings.log_level, settings.log_json)
     settings.resolved_jwt_secret  # noqa: B018 - fail fast in prod if the secret is missing
@@ -30,7 +31,7 @@ def create_app(settings: Settings | None = None, llm: LLMClient | None = None) -
     @asynccontextmanager
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         async with AsyncExitStack() as stack:
-            container = await build_container(settings, stack, llm)
+            container = await build_container(settings, stack, llm, chat_model)
             app.state.container = container
             log.info(
                 "started",

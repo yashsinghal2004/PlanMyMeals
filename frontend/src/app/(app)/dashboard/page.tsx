@@ -4,15 +4,18 @@ import Link from "next/link";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "@/lib/api";
 import { label } from "@/lib/format";
-import type { DaySummary, HistoryDay } from "@/lib/types";
+import type { DaySummary, HistoryDay, Profile } from "@/lib/types";
 import { Card, CardTitle } from "@/components/ui/card";
 import { MacroBar } from "@/components/dashboard/macro-bar";
 import { CalorieRing } from "@/components/dashboard/calorie-ring";
 import { HistoryChart } from "@/components/dashboard/history-chart";
+import { QuickLog } from "@/components/dashboard/quick-log";
+import { NextStepCard, nextStep } from "@/components/dashboard/next-step";
 
 export default function DashboardPage() {
   const qc = useQueryClient();
   const today = useQuery({ queryKey: ["meals", "today"], queryFn: () => api<DaySummary>("/meals") });
+  const profile = useQuery({ queryKey: ["profile"], queryFn: () => api<Profile>("/profile") });
   const history = useQuery({
     queryKey: ["history"],
     queryFn: () => api<{ days: HistoryDay[] }>("/history?days=7"),
@@ -37,6 +40,7 @@ export default function DashboardPage() {
 
   return (
     <div className="grid gap-5 md:grid-cols-2">
+      {!profile.isPending && <NextStepCard step={nextStep(profile.data, day)} />}
       <Card className="pmm-in">
         <CardTitle>Today</CardTitle>
         {t ? (
@@ -49,17 +53,17 @@ export default function DashboardPage() {
         ) : (
           <p className="text-sm text-slate-600">
             Add your details in the{" "}
-            <Link href="/chat" className="font-medium text-brand-700 underline">
-              assistant
-            </Link>{" "}
-            or your{" "}
             <Link href="/profile" className="font-medium text-brand-700 underline">
               profile
             </Link>{" "}
-            to see your daily targets.
+            (or tell the assistant) to see your daily targets.
           </p>
         )}
       </Card>
+
+      <div className="md:col-span-2">
+        <QuickLog />
+      </div>
 
       <Card>
         <CardTitle>Last 7 days</CardTitle>
@@ -71,16 +75,11 @@ export default function DashboardPage() {
       </Card>
 
       <Card className="md:col-span-2">
-        <CardTitle>Logged today</CardTitle>
+        <CardTitle>Eaten today</CardTitle>
         {day.entries.length === 0 ? (
           <div className="py-4 text-center">
             <p className="text-sm text-slate-600">Nothing logged yet today.</p>
-            <Link
-              href="/chat"
-              className="mt-3 inline-block rounded-lg bg-brand-600 px-4 py-2 text-sm font-medium text-on-brand hover:bg-brand-700"
-            >
-              Log a meal in chat →
-            </Link>
+            <p className="mt-1 text-xs text-slate-500">Use &ldquo;Log food&rdquo; above, or just tell the assistant.</p>
           </div>
         ) : (
           <ul className="divide-y divide-slate-100">

@@ -21,16 +21,27 @@ class Settings(BaseSettings):
     log_json: bool = False
 
     # --- LLM -----------------------------------------------------------------
-    # "auto" -> OpenAI when a key is present, otherwise the offline rule-based analyzer.
-    llm_provider: Literal["auto", "openai", "rule_based"] = "auto"
+    # Any OpenAI-compatible endpoint works. "auto" -> OpenAI when a key is present, else the offline analyzer.
+    #   openrouter -> Grok via OpenRouter (has a free tier); xai -> Grok directly (credit-based); openai -> OpenAI.
+    llm_provider: Literal["auto", "openai", "openrouter", "xai", "rule_based"] = "auto"
     openai_api_key: str | None = Field(
-        default=None, validation_alias=AliasChoices("OPENAI_API_KEY", "PMM_OPENAI_API_KEY")
+        default=None,
+        validation_alias=AliasChoices(
+            "LLM_API_KEY", "OPENROUTER_API_KEY", "XAI_API_KEY", "OPENAI_API_KEY", "PMM_OPENAI_API_KEY"
+        ),
     )
-    llm_model: str = "gpt-4o-mini"
-    llm_timeout_s: float = 20.0
+    llm_base_url: str | None = None  # overrides the provider preset (e.g. a self-hosted gateway)
+    llm_model: str | None = None  # overrides the provider preset
+    llm_timeout_s: float = 30.0
     llm_max_retries: int = 2
+    host: str = "127.0.0.1"  # PMM_HOST / PMM_PORT: read from .env too, not just the process environment
+    port: int = 8000
     use_embeddings: bool = False
-    embedding_model: str = "text-embedding-3-small"
+    # "local" = fastembed/ONNX on CPU (no API key, no network after the first model download); "openai" = hosted.
+    embedding_provider: Literal["local", "openai"] = "local"
+    embedding_model: str | None = (
+        None  # default: Snowflake/snowflake-arctic-embed-xs (local), text-embedding-3-small (openai)
+    )
 
     # --- Storage -------------------------------------------------------------
     database_url: str = "sqlite+aiosqlite:///./data/planmymeals.db"
@@ -75,12 +86,39 @@ class Settings(BaseSettings):
 
     @property
     def use_openai(self) -> bool:
+        """True when a real LLM (any OpenAI-compatible provider) should be used."""
         if self.llm_provider == "rule_based":
             return False
-        if self.llm_provider == "openai" and not self.has_real_key:
-            raise RuntimeError("PMM_LLM_PROVIDER=openai requires OPENAI_API_KEY")
+        if self.llm_provider != "auto" and not self.has_real_key:
+            raise RuntimeError(f"PMM_LLM_PROVIDER={self.llm_provider} requires an API key (LLM_API_KEY)")
         return self.has_real_key
 
+    @property
+    def resolved_base_url(self) -> str | None:
+        return self.llm_base_url or _PROVIDER_PRESETS.get(self.llm_provider, (None, ""))[0]
+
+    @property
+    def resolved_model(self) -> str:
+        return self.llm_model or _PROVIDER_PRESETS.get(self.llm_provider, (None, _DEFAULT_MODEL))[1]
+
+    @property
+    def resolved_embedding_model(self) -> str:
+        return self.embedding_model or _EMBEDDING_DEFAULTS[self.embedding_provider]
+
+    @property
+    def native_structured_outputs(self) -> bool:
+        """Strict JSON-schema mode is only relied on for OpenAI itself; other providers get JSON mode + validation."""
+        return self.resolved_base_url is None
+
+
+_DEFAULT_MODEL = "gpt-4o-mini"
+_EMBEDDING_DEFAULTS = {"local": "snowflake/snowflake-arctic-embed-xs", "openai": "text-embedding-3-small"}
+_PROVIDER_PRESETS: dict[str, tuple[str | None, str]] = {
+    "openai": (None, _DEFAULT_MODEL),
+    "auto": (None, _DEFAULT_MODEL),
+    "openrouter": ("https://openrouter.ai/api/v1", "baidu/ernie-5.5-flash-preview:free"),  # free tier, rate limited
+    "xai": ("https://api.x.ai/v1", "grok-4-1-fast-non-reasoning"),  # direct, billed by xAI
+}
 
 _EPHEMERAL_SECRET = secrets.token_urlsafe(32)
 

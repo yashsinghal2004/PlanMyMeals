@@ -130,7 +130,9 @@ class HybridRetriever:
         rankings = [_rank(bm25), _rank([s if s >= 60 else 0 for s in fuzzy_for_rank])]
         if use_dense and self.embedder and self._vectors:
             try:
-                (qv,) = await self.embedder.embed([query])
+                # Asymmetric models (e.g. Snowflake Arctic) need a query-side prefix; fall back to embed() otherwise.
+                embed_query = getattr(self.embedder, "embed_query", None)
+                qv = await embed_query(query) if embed_query else (await self.embedder.embed([query]))[0]
                 rankings.append(_rank([_cosine(qv, v) for v in self._vectors]))
             except Exception:  # noqa: BLE001
                 log.warning("query embedding failed; skipping dense signal", exc_info=True)

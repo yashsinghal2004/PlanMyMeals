@@ -31,3 +31,20 @@ def test_prod_requires_jwt_secret():
     with pytest.raises(RuntimeError):
         _s(env="prod").resolved_jwt_secret  # noqa: B018
     assert _s(env="prod", jwt_secret="s" * 32).resolved_jwt_secret == "s" * 32
+
+
+def test_openrouter_preset_uses_free_grok_and_json_mode():
+    s = _s(llm_provider="openrouter", openai_api_key="sk-or-v1-abc123")
+    assert s.use_openai is True
+    assert s.resolved_base_url == "https://openrouter.ai/api/v1"
+    assert s.resolved_model == "baidu/ernie-5.5-flash-preview:free"
+    assert s.native_structured_outputs is False
+
+
+def test_openai_defaults_keep_strict_schema_mode():
+    s = _s(openai_api_key="sk-proj-abc123")
+    assert (s.resolved_base_url, s.resolved_model, s.native_structured_outputs) == (None, "gpt-4o-mini", True)
+
+
+def test_explicit_model_overrides_preset():
+    assert _s(llm_provider="xai", llm_model="grok-4", openai_api_key="xai-abc123").resolved_model == "grok-4"

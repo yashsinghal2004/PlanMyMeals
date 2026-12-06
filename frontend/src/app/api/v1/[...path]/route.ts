@@ -29,6 +29,10 @@ async function forward(req: NextRequest, ctx: { params: Promise<{ path: string[]
   const res = new NextResponse(upstream.status === 204 ? null : upstream.body, { status: upstream.status });
   const type = upstream.headers.get("content-type");
   if (type) res.headers.set("content-type", type);
+  if (type?.startsWith("text/event-stream")) {
+    res.headers.set("cache-control", "no-cache, no-transform"); // keep chat tokens flowing, never buffered
+    res.headers.set("x-accel-buffering", "no");
+  }
   const retry = upstream.headers.get("retry-after");
   if (retry) res.headers.set("retry-after", retry);
   if (upstream.status === 401) res.cookies.delete(SESSION_COOKIE); // expired or revoked token

@@ -303,7 +303,15 @@ async def main(use_openai: bool) -> None:
             raise SystemExit("--llm openai requires OPENAI_API_KEY")
         extraction.append(
             await eval_extraction(
-                f"openai:{s.llm_model}", OpenAIClient(s.openai_api_key, s.llm_model, s.llm_timeout_s, 2)
+                f"llm:{s.resolved_model}",
+                OpenAIClient(
+                    s.openai_api_key,
+                    s.resolved_model,
+                    s.llm_timeout_s,
+                    2,
+                    base_url=s.resolved_base_url,
+                    native_structured_outputs=s.native_structured_outputs,
+                ),
             )
         )
     result = {

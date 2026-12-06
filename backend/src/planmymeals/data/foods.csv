@@ -1,0 +1,121 @@
+id,name,aliases,category,cuisine,serving,serving_g,calories,protein_g,carbs_g,fat_g,diet,allergens,meal_types
+f001,Plain Roti,roti;chapati;phulka;chapatti,grain,indian,1 roti,40,120,3.5,20,3,vegan,gluten,breakfast;lunch;dinner
+f002,Plain Paratha,paratha;parantha,grain,indian,1 paratha,80,260,5,36,10,vegetarian,gluten;dairy,breakfast;lunch
+f003,Aloo Paratha,potato paratha;aloo parantha,dish,indian,1 paratha,120,300,6,42,12,vegetarian,gluten;dairy,breakfast;lunch
+f004,Idli,idly;steamed rice cake,grain,indian,2 idlis,100,130,4,26,0.5,vegan,,breakfast
+f005,Plain Dosa,dosa;dosai,grain,indian,1 dosa,90,170,4,28,4.5,vegan,,breakfast;dinner
+f006,Masala Dosa,potato dosa,dish,indian,1 dosa,200,350,7,50,13,vegan,,breakfast;dinner
+f007,Sambar,sambhar;lentil vegetable stew,legume,indian,1 bowl,200,130,6,20,3,vegan,,breakfast;lunch;dinner
+f008,Poha,flattened rice;aval;beaten rice,grain,indian,1 plate,150,250,5,40,8,vegan,peanuts,breakfast;snack
+f009,Upma,rava upma;semolina upma,grain,indian,1 bowl,200,270,6,40,9,vegetarian,gluten;dairy,breakfast
+f010,Oatmeal,oats;porridge;oat porridge,grain,global,1 bowl,250,200,7,34,4,vegan,,breakfast
+f011,Moong Dal Chilla,chilla;cheela;moong chilla,legume,indian,2 pieces,120,220,12,28,6,vegan,,breakfast;snack
+f012,Besan Chilla,gram flour pancake;besan cheela,legume,indian,2 pieces,120,230,10,26,9,vegan,,breakfast;snack
+f013,Boiled Egg,egg;boiled eggs;hard boiled egg;anda,protein,global,1 egg,50,75,6.3,0.6,5,vegetarian,egg,breakfast;lunch;snack
+f014,Scrambled Eggs,egg bhurji;scrambled egg;bhurji,protein,global,2 eggs,110,200,13,2,15,vegetarian,egg,breakfast
+f015,Masala Omelette,omelette;omelet;egg omelette,protein,indian,2 eggs,120,210,13,3,16,vegetarian,egg,breakfast
+f016,Egg White Omelette,egg white omelet;egg whites,protein,global,4 egg whites,140,100,22,1,0.5,vegetarian,egg,breakfast
+f017,Egg Curry,anda curry;egg masala,dish,indian,1 bowl,250,280,15,8,21,vegetarian,egg,lunch;dinner
+f018,Whole Wheat Bread,bread;toast;brown bread;bread slices,grain,global,2 slices,60,150,6,28,2,vegan,gluten,breakfast;snack
+f019,Peanut Butter Toast,pb toast;peanut butter bread,dish,global,2 slices,80,330,12,34,17,vegan,gluten;peanuts,breakfast;snack
+f020,Avocado Toast,avocado bread,dish,global,1 slice,120,250,6,24,15,vegan,gluten,breakfast;snack
+f021,Greek Yogurt,yogurt;greek yoghurt,dairy,global,1 cup,170,100,17,6,0.7,vegetarian,dairy,breakfast;snack
+f022,Curd,dahi;plain curd;set curd,dairy,indian,1 bowl,150,90,5,7,5,vegetarian,dairy,breakfast;lunch;dinner
+f023,Milk,full cream milk;cow milk;doodh,dairy,global,1 glass,250,150,8,12,8,vegetarian,dairy,breakfast;snack
+f024,Soy Milk,soya milk,beverage,global,1 glass,250,100,7,8,4,vegan,soy,breakfast;snack
+f025,Paneer,cottage cheese;paneer cubes,dairy,indian,100 g,100,265,18,3.5,20,vegetarian,dairy,lunch;dinner;snack
+f026,Paneer Bhurji,scrambled paneer,dish,indian,1 bowl,150,320,17,8,25,vegetarian,dairy,breakfast;lunch;dinner
+f027,Palak Paneer,spinach paneer;saag paneer,dish,indian,1 bowl,200,330,16,10,26,vegetarian,dairy,lunch;dinner
+f028,Paneer Butter Masala,butter paneer;paneer makhani,dish,indian,1 bowl,200,430,16,14,34,vegetarian,dairy;nuts,lunch;dinner
+f029,Tofu Stir Fry,tofu;stir fried tofu,protein,global,1 bowl,200,220,18,8,13,vegan,soy,lunch;dinner
+f030,Tofu Scramble,scrambled tofu,protein,global,1 bowl,200,230,20,6,14,vegan,soy,breakfast
+f031,Dal Tadka,dal;daal;toor dal;yellow dal;dal fry,legume,indian,1 bowl,200,180,9,24,5,vegan,,lunch;dinner
+f032,Dal Makhani,black dal;maa ki dal,legume,indian,1 bowl,200,290,12,28,15,vegetarian,dairy,lunch;dinner
+f033,Rajma Masala,rajma;kidney beans curry;rajma curry,legume,indian,1 bowl,200,230,11,34,6,vegan,,lunch;dinner
+f034,Chana Masala,chole;chickpea curry;chana,legume,indian,1 bowl,200,270,12,38,8,vegan,,lunch;dinner
+f035,Moong Dal,moong;green gram dal;mung dal,legume,indian,1 bowl,200,160,10,24,3,vegan,,lunch;dinner
+f036,Sprouts Salad,sprouts;moong sprouts;sprout chaat,legume,indian,1 bowl,150,130,9,20,1.5,vegan,,breakfast;snack;lunch
+f037,Hummus,humus;chickpea dip,legume,global,3 tbsp,45,110,4,9,7,vegan,sesame,snack
+f038,Lentil Soup,dal soup;masoor soup,legume,global,1 bowl,250,180,12,28,2,vegan,,lunch;dinner
+f039,Steamed Rice,rice;plain rice;chawal;white rice;boiled rice,grain,indian,1 cup cooked,150,200,4,44,0.4,vegan,,lunch;dinner
+f040,Brown Rice,brown rice cooked,grain,global,1 cup cooked,150,215,5,45,1.8,vegan,,lunch;dinner
+f041,Jeera Rice,cumin rice,grain,indian,1 cup,150,240,4,44,5,vegan,,lunch;dinner
+f042,Vegetable Pulao,pulao;pilaf;veg pulao,dish,indian,1 plate,250,330,7,58,8,vegan,,lunch;dinner
+f043,Vegetable Biryani,veg biryani;biryani,dish,indian,1 plate,300,420,9,68,12,vegetarian,dairy,lunch;dinner
+f044,Chicken Biryani,chicken dum biryani,dish,indian,1 plate,300,480,25,60,15,omnivore,dairy,lunch;dinner
+f045,Khichdi,dal khichdi;moong khichdi,dish,indian,1 bowl,250,280,10,46,6,vegetarian,dairy,lunch;dinner
+f046,Curd Rice,thayir sadam;dahi chawal,dish,indian,1 bowl,250,260,8,40,7,vegetarian,dairy,lunch;dinner
+f047,Quinoa,cooked quinoa,grain,global,1 cup cooked,185,220,8,39,3.5,vegan,,lunch;dinner
+f048,Whole Wheat Pasta,pasta;spaghetti;penne,grain,global,1 cup cooked,140,200,8,40,1.5,vegan,gluten,lunch;dinner
+f049,Naan,butter naan;plain naan,grain,indian,1 naan,90,260,8,45,5,vegetarian,gluten;dairy,lunch;dinner
+f050,Bajra Roti,pearl millet roti;bajra rotla,grain,indian,1 roti,50,130,4,24,2,vegan,,lunch;dinner
+f051,Jowar Roti,sorghum roti;jowar bhakri,grain,indian,1 roti,45,120,3.5,24,1,vegan,,lunch;dinner
+f052,Grilled Chicken Breast,chicken breast;grilled chicken,protein,global,150 g,150,235,45,0,5,omnivore,,lunch;dinner
+f053,Chicken Curry,murgh curry;chicken masala,dish,indian,1 bowl,250,320,28,8,19,omnivore,,lunch;dinner
+f054,Tandoori Chicken,tandoori,protein,indian,2 pieces,200,340,38,6,18,omnivore,dairy,lunch;dinner
+f055,Butter Chicken,murgh makhani,dish,indian,1 bowl,250,450,27,12,33,omnivore,dairy;nuts,lunch;dinner
+f056,Chicken Tikka,tikka,protein,indian,6 pieces,150,260,32,4,12,omnivore,dairy,lunch;dinner;snack
+f057,Fish Curry,machli curry;fish masala,dish,indian,1 bowl,250,280,26,8,16,omnivore,fish,lunch;dinner
+f058,Grilled Salmon,salmon;salmon fillet,protein,global,150 g,150,295,33,0,18,omnivore,fish,lunch;dinner
+f059,Grilled Fish Fillet,grilled fish;fish fry,protein,global,150 g,150,220,34,0,9,omnivore,fish,lunch;dinner
+f060,Tuna Salad,tuna;tuna mayo salad,dish,global,1 bowl,200,220,26,8,9,omnivore,fish;egg,lunch;dinner
+f061,Prawn Masala,shrimp curry;prawn curry,dish,indian,1 bowl,200,230,24,8,11,omnivore,shellfish,lunch;dinner
+f062,Mutton Curry,lamb curry;goat curry;rogan josh,dish,indian,1 bowl,250,420,30,8,30,omnivore,,lunch;dinner
+f063,Egg Fried Rice,egg rice,dish,global,1 plate,300,420,13,62,13,vegetarian,egg;soy;gluten,lunch;dinner
+f064,Chicken Sandwich,chicken sub,dish,global,1 sandwich,200,360,26,34,13,omnivore,gluten;egg,lunch;snack
+f065,Chicken Caesar Salad,caesar salad,dish,global,1 bowl,300,380,30,12,24,omnivore,egg;dairy;gluten;fish,lunch;dinner
+f066,Chicken Soup,chicken broth soup,protein,global,1 bowl,250,130,12,10,4,omnivore,,lunch;dinner
+f067,Aloo Gobi,potato cauliflower curry,dish,indian,1 bowl,200,190,5,24,8,vegan,,lunch;dinner
+f068,Bhindi Masala,okra;bhindi;lady finger,vegetable,indian,1 bowl,150,140,3,14,8,vegan,,lunch;dinner
+f069,Baingan Bharta,eggplant bharta;brinjal bharta,vegetable,indian,1 bowl,200,160,4,16,9,vegan,,lunch;dinner
+f070,Mixed Vegetable Curry,mix veg;sabzi;veg curry,vegetable,indian,1 bowl,200,170,5,18,9,vegan,,lunch;dinner
+f071,Palak Sabzi,spinach sabzi;saag;palak,vegetable,indian,1 bowl,150,110,5,10,6,vegan,,lunch;dinner
+f072,Green Salad,salad;garden salad;kachumber,vegetable,global,1 bowl,150,45,2,9,0.3,vegan,,lunch;dinner;snack
+f073,Cucumber Raita,raita;boondi raita,dairy,indian,1 bowl,120,80,4,6,4,vegetarian,dairy,lunch;dinner
+f074,Steamed Broccoli,broccoli,vegetable,global,1 cup,90,40,3,6,0.4,vegan,,lunch;dinner
+f075,Boiled Sweet Potato,shakarkandi;sweet potato,vegetable,global,1 medium,150,130,2.5,30,0.2,vegan,,breakfast;snack;lunch
+f076,Boiled Potato,aloo;potato,vegetable,global,1 medium,150,130,3,30,0.2,vegan,,snack;lunch
+f077,Corn on the Cob,bhutta;sweet corn;corn,vegetable,global,1 cob,150,140,4,27,1.5,vegan,,snack
+f078,Banana,kela,fruit,global,1 medium,118,105,1.3,27,0.4,vegan,,breakfast;snack
+f079,Apple,seb,fruit,global,1 medium,180,95,0.5,25,0.3,vegan,,breakfast;snack
+f080,Orange,santra;mosambi,fruit,global,1 medium,130,62,1.2,15,0.2,vegan,,breakfast;snack
+f081,Mango,aam,fruit,global,1 cup,165,100,1.4,25,0.6,vegan,,breakfast;snack
+f082,Papaya,papita,fruit,global,1 cup,145,60,0.7,15,0.4,vegan,,breakfast;snack
+f083,Watermelon,tarbooz,fruit,global,1 cup,150,45,0.9,11,0.2,vegan,,snack
+f084,Grapes,angoor,fruit,global,1 cup,150,100,1,26,0.2,vegan,,snack
+f085,Pomegranate,anar,fruit,global,1/2 cup,87,72,1.5,16,1,vegan,,breakfast;snack
+f086,Guava,amrud,fruit,global,1 fruit,100,68,2.6,14,1,vegan,,snack
+f087,Fruit Salad,mixed fruit;mixed fruit bowl,fruit,global,1 bowl,200,110,1.5,27,0.5,vegan,,breakfast;snack
+f088,Almonds,badam,snack,global,10 almonds,12,70,2.5,2.5,6,vegan,nuts,breakfast;snack
+f089,Walnuts,akhrot,snack,global,4 halves,14,92,2,2,9,vegan,nuts,snack
+f090,Cashews,kaju,snack,global,10 nuts,15,85,2.5,4.5,7,vegan,nuts,snack
+f091,Roasted Peanuts,mungfali;groundnuts;peanuts,snack,global,1 handful,30,170,7.5,5,14,vegan,peanuts,snack
+f092,Roasted Chana,bhuna chana;roasted chickpeas,snack,indian,1 handful,30,110,6,18,2,vegan,,snack
+f093,Makhana,fox nuts;lotus seeds;phool makhana,snack,indian,1 cup roasted,30,105,3,20,1,vegan,,snack
+f094,Trail Mix,nut mix;dry fruit mix,snack,global,1 handful,40,200,6,18,13,vegan,nuts;peanuts,snack
+f095,Protein Bar,energy bar,snack,global,1 bar,60,220,20,22,7,vegetarian,dairy;nuts;soy,snack
+f096,Whey Protein Shake,protein shake;whey;protein powder,beverage,global,1 scoop,30,120,24,3,1.5,vegetarian,dairy,breakfast;snack
+f097,Samosa,aloo samosa,snack,indian,1 piece,80,260,4,28,15,vegan,gluten,snack
+f098,Vegetable Sandwich,veg sandwich;veggie sandwich,dish,global,1 sandwich,150,280,9,42,8,vegetarian,gluten;dairy,breakfast;snack;lunch
+f099,Dhokla,khaman dhokla;khaman,snack,indian,3 pieces,100,160,6,24,4,vegetarian,dairy,breakfast;snack
+f100,Masala Chai,chai;tea with milk;indian tea,beverage,indian,1 cup,150,70,2,10,2.5,vegetarian,dairy,breakfast;snack
+f101,Black Coffee,coffee;americano,beverage,global,1 cup,240,5,0.3,0,0,vegan,,breakfast;snack
+f102,Coconut Water,nariyal pani;tender coconut water,beverage,indian,1 glass,240,45,0.5,9,0.5,vegan,,snack
+f103,Sweet Lassi,lassi;mango lassi,beverage,indian,1 glass,250,210,7,32,6,vegetarian,dairy,breakfast;snack
+f104,Buttermilk,chaas;chhaas;masala chaas,beverage,indian,1 glass,250,45,3,5,1.5,vegetarian,dairy,lunch;snack
+f105,Orange Juice,juice;fresh juice,beverage,global,1 glass,250,110,2,26,0.5,vegan,,breakfast
+f106,Smoothie Bowl,berry smoothie bowl;mixed berry smoothie,dish,global,1 bowl,300,280,8,52,5,vegetarian,dairy,breakfast
+f107,Pancakes,pancake;hotcakes,dish,global,3 small,150,330,9,52,10,vegetarian,gluten;dairy;egg,breakfast
+f108,Cornflakes with Milk,cereal;cornflakes;breakfast cereal,dish,global,1 bowl,200,220,7,42,3,vegetarian,dairy;gluten,breakfast
+f109,Muesli with Yogurt,muesli;granola bowl,dish,global,1 bowl,250,310,12,48,8,vegetarian,dairy;gluten;nuts,breakfast
+f110,Chia Pudding,chia seed pudding,dish,global,1 cup,240,260,8,26,14,vegan,nuts,breakfast;snack
+f111,Chickpea Salad,chana salad;boiled chana salad,legume,global,1 bowl,200,240,11,36,6,vegan,,lunch;dinner;snack
+f112,Vegetable Soup,veg soup;tomato soup,vegetable,global,1 bowl,250,90,3,15,2,vegan,,lunch;dinner;snack
+f113,Methi Thepla,thepla;gujarati thepla,grain,indian,2 pieces,80,220,6,30,8,vegan,gluten,breakfast;snack
+f114,Pav Bhaji,bhaji pav,dish,indian,1 plate,300,450,10,64,17,vegetarian,gluten;dairy,lunch;dinner
+f115,Rasam,pepper rasam;tomato rasam,legume,indian,1 bowl,200,60,2,10,1.5,vegan,,lunch;dinner
+f116,Lemon Rice,chitranna;nimbu rice,dish,indian,1 plate,200,290,5,48,9,vegan,peanuts,lunch;dinner
+f117,Veggie Burger,vegetable burger;veg burger,dish,global,1 burger,200,380,14,48,15,vegetarian,gluten;dairy;soy,lunch;dinner
+f118,Margherita Pizza,pizza,dish,global,2 slices,200,520,22,64,19,vegetarian,gluten;dairy,lunch;dinner
+f119,French Fries,fries;chips,snack,global,1 medium,115,365,4,48,17,vegan,,snack
+f120,Tomato Omelette Sandwich,egg sandwich,dish,global,1 sandwich,160,300,15,30,13,vegetarian,egg;gluten;dairy,breakfast;lunch

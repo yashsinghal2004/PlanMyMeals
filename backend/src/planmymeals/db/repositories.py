@@ -9,7 +9,16 @@ from typing import Any, cast
 from sqlalchemy import CursorResult, delete, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from planmymeals.db.models import ApiTokenRow, MealLogRow, MealPlanRow, ProfileRow, UserFactRow, UserRow
+from planmymeals.db.models import (
+    ApiTokenRow,
+    ChatMessageRow,
+    ConversationRow,
+    MealLogRow,
+    MealPlanRow,
+    ProfileRow,
+    UserFactRow,
+    UserRow,
+)
 from planmymeals.domain.models import Macros, Profile
 
 
@@ -30,7 +39,7 @@ class UserRepo:
         return await self.s.get(UserRow, user_id)
 
     async def delete_everything(self, user_id: str) -> None:
-        for model in (MealLogRow, MealPlanRow, ProfileRow, ApiTokenRow, UserFactRow):
+        for model in (ChatMessageRow, ConversationRow, MealLogRow, MealPlanRow, ProfileRow, ApiTokenRow, UserFactRow):
             await self.s.execute(delete(model).where(model.user_id == user_id))
         await self.s.execute(delete(UserRow).where(UserRow.id == user_id))
 
@@ -83,6 +92,17 @@ class MealLogRepo:
     async def delete(self, user_id: str, log_id: int) -> bool:
         res = await self.s.execute(delete(MealLogRow).where(MealLogRow.user_id == user_id, MealLogRow.id == log_id))
         return bool(getattr(res, "rowcount", 0))
+
+    async def frequent_food_ids(self, user_id: str, since: date, limit: int) -> list[str]:
+        """Foods this user logs most (ties: most recent first), from `since` on."""
+        stmt = (
+            select(MealLogRow.food_id)
+            .where(MealLogRow.user_id == user_id, MealLogRow.log_date >= since)
+            .group_by(MealLogRow.food_id)
+            .order_by(func.count().desc(), func.max(MealLogRow.id).desc())
+            .limit(limit)
+        )
+        return list((await self.s.execute(stmt)).scalars())
 
     async def daily_totals(self, user_id: str, start: date, end: date) -> dict[date, Macros]:
         stmt = (

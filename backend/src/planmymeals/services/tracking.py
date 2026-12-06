@@ -227,6 +227,13 @@ class TrackingService:
             totals = await MealLogRepo(session).daily_totals(user_id, end - timedelta(days=days - 1), end)
         return {d: m.rounded() for d, m in totals.items()}
 
+    async def frequent_foods(self, user_id: str, limit: int = 8, days: int = 60) -> list[FoodItem]:
+        """The user's most-logged foods, for one-tap logging. Foods no longer in the catalogue are skipped."""
+        since = self.clock().date() - timedelta(days=days)
+        async with self.sm() as session:
+            ids = await MealLogRepo(session).frequent_food_ids(user_id, since, limit)
+        return [f for i in ids if (f := self.catalog.get(i)) is not None]
+
     async def delete(self, user_id: str, log_id: int) -> bool:
         async with self.sm() as session, session.begin():
             return await MealLogRepo(session).delete(user_id, log_id)

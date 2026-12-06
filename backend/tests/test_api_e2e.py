@@ -5,6 +5,7 @@ import time
 import jwt
 from fastapi.testclient import TestClient
 
+from planmymeals.agents.offline_graph import parse_choice
 from planmymeals.api.app import create_app
 from planmymeals.core.security import (
     InvalidTokenError,
@@ -13,7 +14,6 @@ from planmymeals.core.security import (
     hash_password,
     verify_password,
 )
-from planmymeals.graph.workflow import parse_choice
 from planmymeals.llm.rule_based import RuleBasedLLM
 
 PROFILE_MSG = "I'm 28 years old, male, 80 kg, 178 cm, moderately active, want to lose weight, vegetarian"

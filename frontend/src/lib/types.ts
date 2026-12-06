@@ -90,3 +90,15 @@ export interface PlanResponse {
   plans: MealPlan[];
   notes?: string[];
 }
+
+export interface Food {
+  id: string;
+  name: string;
+  serving: string;
+  category: string;
+  diet: Diet;
+  allergens: string[];
+  macros: Macros;
+}
+
+export type MealType = "breakfast" | "lunch" | "dinner" | "snack";

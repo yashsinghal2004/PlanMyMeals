@@ -119,7 +119,7 @@ npm install
 npm run dev
 ```
 
-It works immediately with **no API key** (offline rule-based analyzer). To use OpenAI, put `OPENAI_API_KEY=...` in `backend/.env` (see `backend/.env.example`).
+It works immediately with **no API key** (offline rule-based analyzer). To use an LLM, put `LLM_API_KEY=...` and `PMM_LLM_PROVIDER=openrouter` in `backend/.env` (free Grok via OpenRouter; `xai` and `openai` also work, see `backend/.env.example`).
 
 **Docker (web + API + MCP + Redis)**
 ```bash
@@ -156,7 +156,7 @@ Profile statements ("I'm 28, male, 80 kg..."), targets ("what are my daily targe
 "a high protein snack"), logging ("I had 2 rotis and dal for lunch"), progress ("how much protein have I had today?"),
 undo ("undo that last entry") and meal plans of 1 to 7 days ("give me a 3 day meal plan"; later days avoid repeating recent foods, and every day is verified). Questions never modify your profile. Anything else (general knowledge,
 medical advice) is declined with what the assistant *can* do. All numbers come from the verified catalogue and code,
-never from the LLM. With no `OPENAI_API_KEY` a rule-based analyzer handles the phrasings above; with a key the LLM
+never from the LLM. With no `LLM_API_KEY` a rule-based analyzer handles the phrasings above; with a key the LLM
 handles free-form phrasing, and the same guardrails apply either way.
 
 ## MCP server (use PlanMyMeals from Claude Desktop, Cursor or any agent)
@@ -243,8 +243,11 @@ backend/                       FastAPI + LangGraph service (Python)
     domain/      pure business logic: models, nutrition maths, safety rules, knowledge, planner (no I/O)
     retrieval/   BM25 + fuzzy + optional dense search, RRF fusion, resolve-or-ask decision
     llm/         LLM port, OpenAI structured-output client, rule-based fallback, resilience wrapper
-    services/    use-cases: auth, profile, tracking, planning, memory, tokens
-    graph/       LangGraph workflow, follow-up resolution, presenters
+    services/    use-cases: auth, profile, tracking, planning, memory, tokens, chat_store (saved conversations)
+    agents/      meal_agent (tool-calling LangGraph loop), offline_graph (no-key fallback), presenters, follow-ups
+    tools/       the agent's tools, one module per group (profile, planning, tracking, foods, knowledge, memory)
+    core/        config, security, plus agent scope (ContextVars), prompts, guardrails, history trimming
+    models/      chat request/response models
     db/          SQLAlchemy 2.0 async models + repositories (all queries user-scoped)
     api/         FastAPI app factory, middleware, routes, schemas
     mcp_server/  MCP server (stdio + streamable HTTP)
@@ -253,8 +256,8 @@ backend/                       FastAPI + LangGraph service (Python)
   Dockerfile  pyproject.toml  Makefile  .env.example
 frontend/                      Next.js (App Router) + TypeScript + Tailwind
   src/app/       routes: landing, (auth)/login|register, (app)/chat|plan|dashboard|profile|privacy, api/ (BFF)
-  src/components/ ui primitives, chat, dashboard, layout
-  src/lib/       typed API client, validation (zod), formatting
+  src/components/ ui primitives, chat (streaming window, bubbles), dashboard, layout (sidebar, theme toggle)
+  src/lib/       typed API client, SSE stream parser, theme, validation (zod), formatting
   src/proxy.ts   auth gate for protected routes
   tests/         Vitest + Testing Library
   Dockerfile  package.json  next.config.ts

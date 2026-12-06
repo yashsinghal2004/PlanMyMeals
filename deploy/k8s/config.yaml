@@ -22,4 +22,4 @@ metadata:
 type: Opaque
 stringData:
   PMM_JWT_SECRET: "REPLACE_ME"
-  OPENAI_API_KEY: ""
+  LLM_API_KEY: ""

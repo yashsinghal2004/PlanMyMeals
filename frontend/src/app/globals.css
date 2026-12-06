@@ -1,61 +1,110 @@
 @import "tailwindcss";
 
+/* Class-based dark mode: <html class="dark"> is set by the theme toggle (Light / Dark / System). */
+@custom-variant dark (&:where(.dark, .dark *));
+
+/*
+ * Design tokens (same system as the IP Assistant UI). Components carry no colours of their own: they use Tailwind's
+ * `slate` (neutrals), `brand` (the accent, indigo) and a few tinted status colours. Re-defining those scales here
+ * restyles every component at once, and the `.dark` block below re-maps the same variables for the dark theme.
+ */
 @theme {
-  --color-brand-50: #ecfdf5;
-  --color-brand-100: #d1fae5;
-  --color-brand-500: #10b981;
-  --color-brand-600: #059669;
-  --color-brand-700: #047857;
-  --font-sans: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --font-sans: "Inter Variable", Inter, "Segoe UI Variable Text", "Segoe UI", system-ui, -apple-system, "Helvetica Neue", Arial, sans-serif;
+  --font-mono: ui-monospace, "Cascadia Code", "SF Mono", Menlo, Consolas, monospace;
+
+  --color-slate-50: #fafafa;
+  --color-slate-100: #f4f4f5;
+  --color-slate-200: #e7e7ea;
+  --color-slate-300: #d1d1d6;
+  --color-slate-400: #8e8e98;
+  --color-slate-500: #6b6b76;
+  --color-slate-600: #52525b;
+  --color-slate-700: #3f3f46;
+  --color-slate-800: #27272a;
+  --color-slate-900: #18181b;
+
+  --color-brand-50: #eef2ff;
+  --color-brand-100: #e0e7ff;
+  --color-brand-200: #c7d2fe;
+  --color-brand-300: #a5b4fc;
+  --color-brand-400: #818cf8;
+  --color-brand-500: #6366f1;
+  --color-brand-600: #4f46e5;
+  --color-brand-700: #4338ca;
+}
+
+:root {
+  color-scheme: light;
+  --app: #ffffff;
+  --sidebar: #f7f7f8;
+  --panel: #ffffff;
+  --foreground: #27272a;
+}
+
+@theme inline {
+  --color-app: var(--app);
+  --color-sidebar: var(--sidebar);
+  --color-panel: var(--panel);
+  --color-foreground: var(--foreground);
+  --color-on-brand: #ffffff; /* white text on brand fills; never inverted */
+}
+
+.dark {
+  color-scheme: dark;
+  --app: #131316;
+  --sidebar: #0e0e11;
+  --panel: #1a1a1f;
+  --foreground: #e8e8ec;
+
+  --color-white: #1a1a1f; /* every `bg-white` surface becomes the dark panel */
+  --color-slate-50: #17171b;
+  --color-slate-100: #202026;
+  --color-slate-200: #2b2b33;
+  --color-slate-300: #3c3c47;
+  --color-slate-400: #8a8a96;
+  --color-slate-500: #a1a1ab;
+  --color-slate-600: #bdbdc6;
+  --color-slate-700: #d4d4db;
+  --color-slate-800: #e8e8ec;
+  --color-slate-900: #fafafa;
+
+  --color-brand-50: #1b1a3a;
+  --color-brand-100: #26255a;
+  --color-brand-200: #34328a;
+  --color-brand-300: #5b57d6;
+  --color-brand-400: #7c79ee;
+  --color-brand-500: #8b8cf8;
+  --color-brand-600: #6366f1;
+  --color-brand-700: #a5b4fc;
+
+  --color-red-50: #331517;
+  --color-red-200: #6b2327;
+  --color-red-600: #f87171;
+  --color-red-700: #fca5a5;
+  --color-emerald-50: #0c2a22;
+  --color-emerald-700: #6ee7b7;
+  --color-amber-50: #2e2410;
+  --color-amber-800: #fcd34d;
 }
 
 body {
-  @apply bg-slate-50 text-slate-900 antialiased;
+  background: var(--app);
+  color: var(--foreground);
+  font-family: var(--font-sans);
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
 }
 
+/* Quiet, thin scrollbars that follow the theme */
+* {
+  scrollbar-width: thin;
+  scrollbar-color: var(--color-slate-300) transparent;
+}
+
+/* Keyboard focus is always visible; mouse clicks stay clean */
 :focus-visible {
-  @apply outline-2 outline-offset-2 outline-brand-600;
-}
-
-/*
- * Dark mode follows the OS setting. Rather than sprinkling `dark:` on every class, the neutral
- * palette is inverted at the token level, so every existing `bg-white` / `text-slate-*` flips with it.
- * White-on-brand text uses `text-on-brand`, which is not inverted.
- */
-@theme inline {
-  --color-on-brand: #ffffff;
-}
-
-@media (prefers-color-scheme: dark) {
-  :root {
-    color-scheme: dark;
-    --color-white: #111827;
-    --color-slate-50: #0b1120;
-    --color-slate-100: #1e293b;
-    --color-slate-200: #273449;
-    --color-slate-300: #3b4a63;
-    --color-slate-400: #7c8aa3;
-    --color-slate-500: #98a5bb;
-    --color-slate-600: #b4bfd0;
-    --color-slate-700: #cbd5e1;
-    --color-slate-800: #e2e8f0;
-    --color-slate-900: #f1f5f9;
-    --color-brand-50: #052e22;
-    --color-brand-100: #064e3b;
-    --color-brand-700: #34d399;
-    --color-red-50: #3b1219;
-    --color-red-700: #fca5a5;
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  *,
-  *::before,
-  *::after {
-    animation-duration: 0.01ms !important;
-    transition-duration: 0.01ms !important;
-    scroll-behavior: auto !important;
-  }
+  outline: 2px solid var(--color-brand-500);
+  outline-offset: 2px;
 }
 
 @keyframes pmm-bounce {
@@ -67,4 +116,14 @@ body {
   to { opacity: 1; transform: none; }
 }
 .pmm-dot { animation: pmm-bounce 1.2s infinite ease-in-out; }
-.pmm-in { animation: pmm-in 0.25s ease-out both; }
+.pmm-in { animation: pmm-in 0.28s ease-out both; }
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}

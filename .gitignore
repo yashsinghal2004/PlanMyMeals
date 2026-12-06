@@ -5,6 +5,7 @@
 
 # Runtime data (root only; keep src/planmymeals/data tracked)
 /data/
+/backend/data/
 *.db
 *.sqlite
 *.sqlite-wal
@@ -36,3 +37,6 @@ htmlcov/
 .idea/
 .DS_Store
 Thumbs.db
+
+Ip_assistant/
+image.png

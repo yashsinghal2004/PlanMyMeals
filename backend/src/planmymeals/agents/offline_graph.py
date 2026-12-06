@@ -20,6 +20,8 @@ from typing import Annotated, Any, TypedDict
 from langgraph.checkpoint.base import BaseCheckpointSaver
 from langgraph.graph import END, StateGraph
 
+from planmymeals.agents import presenters as view
+from planmymeals.agents.followup import next_context, resolve_followup
 from planmymeals.data.catalog import FoodCatalog
 from planmymeals.domain import knowledge
 from planmymeals.domain.models import Allergen, Diet, FoodItem, Macros, MealItemIn, MealType, ResolvedItem
@@ -33,8 +35,6 @@ from planmymeals.domain.safety import (
     medical_notes,
     screen_message,
 )
-from planmymeals.graph import presenters as view
-from planmymeals.graph.followup import next_context, resolve_followup
 from planmymeals.llm.base import LLMClient
 from planmymeals.llm.schemas import Intent, Period, TurnAnalysis
 from planmymeals.retrieval.hybrid import HybridRetriever, resolve
@@ -606,7 +606,11 @@ class ChatOrchestrator:
         stored = [n for n in notes if n.startswith(("I've noted", "Noted:"))]
         if stored:
             return {"reply": "\n".join(stored)}
-        return {"reply": view.OUT_OF_SCOPE_TEXT}
+        reply = view.OUT_OF_SCOPE_TEXT
+        profile = await self.profiles.get(state["user_id"])
+        if not profile.is_complete:  # steer the user back to the one thing that unblocks everything else
+            reply += "\n\n" + view.ask_missing(profile.missing_fields)
+        return {"reply": reply}
 
     async def n_help(self, state: ChatState) -> dict:  # noqa: ARG002
         return {"reply": view.HELP_TEXT}

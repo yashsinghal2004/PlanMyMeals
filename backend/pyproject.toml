@@ -16,6 +16,8 @@ dependencies = [
     "pydantic-settings>=2.3",
     "openai>=1.75",
     "langgraph>=0.2",
+    "langchain-core>=0.3",
+    "langchain-openai>=0.3",
     "langgraph-checkpoint-sqlite>=2.0",
     "sqlalchemy[asyncio]>=2.0",
     "aiosqlite>=0.20",
@@ -34,6 +36,7 @@ observability = [
     "opentelemetry-instrumentation-fastapi>=0.48b0",
 ]
 postgres = ["asyncpg>=0.29"]
+embeddings = ["fastembed>=0.4"]  # local ONNX embeddings (Snowflake Arctic Embed XS), CPU-only
 dev = [
     "pytest>=8",
     "pytest-asyncio>=0.23",

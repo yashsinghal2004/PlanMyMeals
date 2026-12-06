@@ -187,7 +187,7 @@ def chat(c, message):
     [("make me a 3 day meal plan", 3), ("seven day plan", 7), ("weekly meal plan", 7), ("meal plan", 1)],
 )
 def test_requested_days_parsing(text, days):
-    from planmymeals.graph.workflow import requested_days
+    from planmymeals.agents.offline_graph import requested_days
 
     assert requested_days(text) == days
 

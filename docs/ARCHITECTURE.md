@@ -107,3 +107,37 @@ numbers all live in the backend.
   profile reflect what the assistant just did.
 - **Deployment.** `output: "standalone"` gives a small Node image. It is stateless and scales horizontally; the API stays
   private inside the cluster and only the MCP endpoint is exposed on its own host.
+
+## Tool-calling agent (`agents/meal_agent.py`)
+
+When a tool-calling chat model is configured (`LLM_API_KEY`, see `llm/factory.py::build_chat_model`), chat runs through a
+LangGraph loop: `call_model <-> execute_tools -> verify_output`. Without a key the deterministic `offline_graph` serves
+chat unchanged, so the app (and the eval harness) still runs with zero infrastructure.
+
+"The LLM understands, code decides" still holds. The model only picks tools and phrases the reply:
+
+| Layer | Where | What it enforces |
+|---|---|---|
+| Before the model | `core/guardrails.py::prepare_turn` | crisis / eating-disorder screening (no model call), health-condition memory |
+| Tools | `tools/*` -> services/domain | the user is read from `core/scope.py` ContextVars (the model never sees a user id); plan gate, diet/allergen filter and `verify_plan` run inside `PlanningService`; foods only from the verified catalogue |
+| Before every turn | `core/context.py::build_snapshot` | a code-built summary (profile, targets, today's totals) is given to the model; its figures count as verified |
+| After the model | `core/guardrails.py::judge_reply` | a tool refusal overrides the model's words; a calorie/macro figure not found in a tool result, the snapshot, an earlier reply or the user's message gets ONE repair retry, then a safe fallback. The reply is held back until it passes |
+
+**Cards.** Tool results are JSON with a code-built `display`. The UI shows it as a *card* (`card` event, saved in message `meta.cards`) next to the model's short message, so nothing is duplicated. Read-only context tools (`get_profile`) set `show=false`. Unit conversion (lb, ft/in) happens in `domain/units.py`, never in the model.
+
+**Vetted guidance.** Open questions ("how can I lose weight?", "is this the right weight for me?") are answered by fixed, reviewed text in `domain/knowledge.py` (topics `weight_loss`, `healthy_weight`) that embeds the user's own computed numbers. The model calls `nutrition_knowledge` instead of improvising figures, and per-kilo guidance rates ("1.6 g/kg") are not treated as unverified amounts. A provider rate limit surfaces as a clear "assistant is busy" message.
+
+Other details: tool budget (8 results, then no more tools; hard stop at
+12); `ToolMessage` always carries `name=` so the verifier can find results; tools run sequentially because order matters
+(profile before plan).
+
+### Streaming and saved conversations
+`POST /api/v1/chat/stream` returns server-sent events (`conversation`, `token`, `reset`, `replace`, `tool_start`,
+`tool_end`, `card`, `done`, `error`). In agent mode the answer text arrives once, as `replace`, after verification. `done.changed` lists the data-changing tools used, so the UI refreshes the dashboard.
+`services/chat_store.py` keeps conversations per user (`/api/v1/conversations`), one answer at a time per chat (409).
+The frontend reads the stream through its own proxy route, so the bearer token stays in the HttpOnly cookie.
+The plain `POST /api/v1/chat` (JSON) remains for the MCP server and simple clients.
+
+### Known limits
+Agent mode has no cross-session memory beyond saved conversations (the offline graph checkpoints per user); needs a
+tool-capable model (free OpenRouter models may not follow tool schemas); health text is sent to the chosen provider.

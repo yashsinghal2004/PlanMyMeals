@@ -13,6 +13,7 @@ from planmymeals.domain.models import (
     MealType,
     Sex,
 )
+from planmymeals.models.chat import ChatIn, ChatOut  # noqa: F401 - re-exported for the v1 router
 
 EMAIL_PATTERN = r"^[^@\s]+@[^@\s]+\.[^@\s]+$"
 
@@ -25,16 +26,6 @@ class Credentials(BaseModel):
 class TokenOut(BaseModel):
     access_token: str
     token_type: str = "bearer"  # noqa: S105
-
-
-class ChatIn(BaseModel):
-    message: str = Field(min_length=1, max_length=4000)
-
-
-class ChatOut(BaseModel):
-    reply: str
-    intent: str
-    data: dict | None = None
 
 
 class ProfileIn(BaseModel):
