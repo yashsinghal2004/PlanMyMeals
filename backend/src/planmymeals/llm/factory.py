@@ -3,14 +3,17 @@ from __future__ import annotations
 from langchain_core.language_models import BaseChatModel
 
 from planmymeals.core.config import Settings
+from planmymeals.core.metrics import Metrics
 from planmymeals.llm.base import FallbackLLM, LLMClient
+from planmymeals.llm.batching import BatchingEmbedder
 from planmymeals.llm.local_embedder import FastEmbedEmbedder
 from planmymeals.llm.openai_client import OpenAIClient, OpenAIEmbedder
+from planmymeals.llm.resilience import CircuitBreaker
 from planmymeals.llm.rule_based import RuleBasedLLM
 from planmymeals.retrieval.hybrid import Embedder
 
 
-def build_llm(settings: Settings) -> LLMClient:
+def build_llm(settings: Settings, metrics: Metrics | None = None) -> LLMClient:
     if settings.use_openai:
         assert settings.openai_api_key
         primary = OpenAIClient(
@@ -20,12 +23,23 @@ def build_llm(settings: Settings) -> LLMClient:
             settings.llm_max_retries,
             base_url=settings.resolved_base_url,
             native_structured_outputs=settings.native_structured_outputs,
+            metrics=metrics,
         )
-        return FallbackLLM(primary, RuleBasedLLM())
+        breaker = CircuitBreaker("llm", settings.llm_breaker_failures, settings.llm_breaker_recovery_s)
+        return FallbackLLM(primary, RuleBasedLLM(), breaker, metrics)
     return RuleBasedLLM()
 
 
 def build_embedder(settings: Settings) -> Embedder | None:
+    inner = _build_base_embedder(settings)
+    if inner is not None and settings.embedding_batch_window_ms > 0:
+        return BatchingEmbedder(
+            inner, window_s=settings.embedding_batch_window_ms / 1000, max_batch=settings.embedding_batch_max
+        )
+    return inner
+
+
+def _build_base_embedder(settings: Settings) -> Embedder | None:
     if not settings.use_embeddings:
         return None
     if settings.embedding_provider == "local":
@@ -36,11 +50,13 @@ def build_embedder(settings: Settings) -> Embedder | None:
     return None
 
 
-def build_chat_model(settings: Settings) -> BaseChatModel | None:
+def build_chat_model(settings: Settings, metrics: Metrics | None = None) -> BaseChatModel | None:
     """The tool-calling chat model for the agent (any OpenAI-compatible endpoint), or None when no real key is set."""
     if not settings.use_openai:
         return None
     from langchain_openai import ChatOpenAI
+
+    from planmymeals.llm.openai_client import retry_counting_client
 
     assert settings.openai_api_key
     return ChatOpenAI(
@@ -51,4 +67,5 @@ def build_chat_model(settings: Settings) -> BaseChatModel | None:
         max_retries=settings.llm_max_retries,
         temperature=0.2,
         stream_usage=True,
+        http_async_client=retry_counting_client(metrics, "agent"),
     )

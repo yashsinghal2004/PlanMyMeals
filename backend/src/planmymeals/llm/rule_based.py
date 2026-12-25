@@ -316,6 +316,40 @@ _QTY = re.compile(
 )
 _JUNK = {"it", "them", "something", "food", "meal", "stuff", "nothing", "lot", "lots"}
 
+# Romanised Hindi reports are verb-final: "maine do roti aur dal khayi", "lunch mein 2 roti khaya".
+_HINGLISH = re.compile(
+    r"^(?P<rest>.+?)\s+(?:khaya|khayi|khaye|khaaya|khaayi|piya|liya|li)(?:\s+(?:tha|thi|the|hai))?[\s.!]*$", _I
+)
+_HINGLISH_NUMBERS = {"ek": "1", "do": "2", "teen": "3", "char": "4", "chaar": "4", "paanch": "5", "aadha": "half"}
+# A statement that something was NOT eaten, or a question about it, must never become a log entry.
+_HINGLISH_NOT_A_REPORT = re.compile(r"\b(nahi|nahin|nahee|nhi|mat|kya|kuch|kab|kitna|kitni)\b", _I)
+_NEGATED = re.compile(
+    r"\b(not|never|no longer|(?:did|have|had|do|was|were)n['’]?t|(?:should|could|would) (?:i|have))\b", _I
+)
+_CLAUSE_BREAK = re.compile(r"[,.;!?]|\bbut\b", _I)
+_HINGLISH_MEAL = re.compile(r"\b(breakfast|nashta|nashte|lunch|dinner|snacks?)\s+(?:mein|me|main)\b", _I)
+
+
+def _from_hinglish(text: str) -> str | None:
+    """Rewrite a Hinglish meal report as the English form the parser already understands."""
+    m = _HINGLISH.match(text.strip())
+    if not m or _HINGLISH_NOT_A_REPORT.search(text):
+        return None
+    rest = m.group("rest")
+    meal = _HINGLISH_MEAL.search(rest)
+    rest = _HINGLISH_MEAL.sub(" ", rest)
+    rest = re.sub(r"\b(?:maine|mene|aaj|abhi|subah|raat|ko)\b", " ", rest, flags=_I)
+    yesterday = bool(re.search(r"\bkal\b", rest, _I))  # with a past-tense verb, "kal" means yesterday
+    rest = re.sub(r"\bkal\b", " ", rest, flags=_I)
+    rest = re.sub(r"\baur\b", "and", rest, flags=_I)
+    words = [_HINGLISH_NUMBERS.get(w.lower(), w) for w in rest.split()]
+    if not words:
+        return None
+    when = " yesterday" if yesterday else ""
+    name = meal.group(1).lower() if meal else ""
+    suffix = f" for {'breakfast' if name.startswith('nasht') else name}" if name else ""
+    return f"I had {' '.join(words)}{suffix}{when}"
+
 
 def _num(token: str) -> float:
     token = token.lower()
@@ -469,6 +503,8 @@ def _parse_chunk(chunk: str) -> tuple[str, float | None, str | None] | None:
 
 def _extract_meal(text: str) -> list[MealItemExtract]:
     m = _LOG_VERB.search(text)
+    while m and _NEGATED.search(_CLAUSE_BREAK.split(text[: m.start()])[-1] + text[m.start() : m.start("rest")]):
+        m = _LOG_VERB.search(text, m.start("rest"))  # "I didn't have lunch but I had a banana": skip to the next verb
     if not m:
         return []
     rest = m.group("rest")
@@ -486,6 +522,9 @@ def _extract_meal(text: str) -> list[MealItemExtract]:
     rest = _TIME_WORDS.sub("", rest)
     items = []
     for chunk in _SPLIT.split(rest):
+        chunk = re.split(r"\bbut\b", chunk, flags=_I)[0]  # "2 rotis but no dal": nothing after "but" was eaten
+        if re.match(r"\s*(no|not|nothing)\b", chunk, _I):
+            continue
         parsed = _parse_chunk(chunk)
         if parsed:
             name, qty, unit = parsed
@@ -499,6 +538,8 @@ class RuleBasedLLM:
     async def analyze_turn(self, message: str, history: Sequence[str]) -> TurnAnalysis:  # noqa: ARG002
         text = message.strip()
         is_question = bool(_QUESTION_START.search(text)) or text.endswith("?")
+        if not is_question and (english := _from_hinglish(text)):
+            text = english
         # Only the statement clauses describe the user. A question ("can I eat rice if I'm trying to lose weight?",
         # "is dal vegan?") must never write the profile.
         statements = _statement_text(text)

@@ -5,6 +5,7 @@ import { useCallback, useEffect, useRef, useState, type FormEvent } from "react"
 import { useQueryClient } from "@tanstack/react-query";
 import { api, ApiError } from "@/lib/api";
 import { streamChat } from "@/lib/sse";
+import { newActionId } from "@/lib/ids";
 import { suggestionsFor, type Chip } from "@/lib/suggestions";
 import { MessageBubble, type ChatMessage } from "@/components/chat/message-bubble";
 import { Button } from "@/components/ui/button";
@@ -61,8 +62,15 @@ interface SavedConversation {
   messages: {
     role: "user" | "assistant";
     content: string;
-    meta?: { tools?: string[]; cards?: string[] };
+    meta?: { tools?: string[]; cards?: string[]; provider?: string };
   }[];
+}
+
+const UNKNOWN_OUTCOME =
+  "The connection was interrupted, so I don't know yet whether this was saved. Check below: it will not save twice.";
+
+function unknownOutcome(m: ChatMessage, again: { message: string; actionId: string; clarificationId?: string }): ChatMessage {
+  return { ...m, text: UNKNOWN_OUTCOME, cards: [], error: true, streaming: false, retry: { ...again, label: "Check and retry" } };
 }
 
 function friendly(err: unknown): string {
@@ -127,6 +135,7 @@ export function ChatWindow() {
             text: m.content,
             tools: m.meta?.tools,
             cards: m.meta?.cards,
+            provider: m.meta?.provider,
           })),
         );
       })
@@ -148,28 +157,34 @@ export function ChatWindow() {
     });
   }, []);
 
-  async function send(text: string) {
+  async function send(
+    text: string,
+    options: { actionId?: string; clarificationId?: string; display?: string; retry?: boolean } = {},
+  ) {
     const message = text.trim();
     if (!message || busy) return;
+    const actionId = options.actionId ?? newActionId();
+    const again = { message, actionId, clarificationId: options.clarificationId };
     setInput("");
     setBusy(true);
     setStatus("Thinking");
-    setMessages((m) => [
-      ...m,
-      { id: nextId.current++, role: "user", text: message },
-      {
-        id: nextId.current++,
-        role: "assistant",
-        text: "",
-        streaming: true,
-        tools: [],
-        cards: [],
-      },
-    ]);
+    const reply: ChatMessage = { id: nextId.current++, role: "assistant", text: "", streaming: true, tools: [], cards: [] };
+    setMessages((m) =>
+      options.retry
+        ? [...m.slice(0, -1), reply] // the same send again: replace the failed answer, keep the user's message
+        : [...m, { id: nextId.current++, role: "user", text: options.display ?? message }, reply],
+    );
+    let finished = false;
     const controller = new AbortController();
     abortRef.current = controller;
     try {
-      for await (const ev of streamChat({ message, conversation_id: idRef.current }, controller.signal)) {
+      const body = {
+        message,
+        conversation_id: idRef.current,
+        action_id: actionId,
+        ...(options.clarificationId ? { clarification_id: options.clarificationId } : {}),
+      };
+      for await (const ev of streamChat(body, controller.signal)) {
         switch (ev.type) {
           case "conversation":
             idRef.current = ev.id;
@@ -195,27 +210,43 @@ export function ChatWindow() {
           case "card":
             patchLast((m) => ({ ...m, cards: [...(m.cards ?? []), ev.text] }));
             break;
+          case "clarify":
+            patchLast((m) => ({ ...m, question: { id: ev.id, query: ev.query, options: ev.options } }));
+            break;
           case "done":
+            finished = true;
+            patchLast((m) => ({ ...m, provider: ev.provider, saved: ev.saved }));
             // Anything the assistant did may change what the other pages show.
             if (ev.changed.length) await qc.invalidateQueries();
             else void qc.invalidateQueries({ queryKey: ["conversations"] });
             break;
           case "error":
-            patchLast((m) => ({ ...m, text: ev.message, error: true }));
+            finished = true;
+            patchLast((m) => ({
+              ...m,
+              text: ev.message,
+              error: true,
+              retry: ev.retryable ? { ...again, label: "Retry" } : undefined,
+            }));
             break;
         }
       }
-      patchLast((m) => ({ ...m, streaming: false }));
+      // A stream that ends without "done" was cut off: the server may or may not have saved.
+      patchLast((m) => (finished ? { ...m, streaming: false } : unknownOutcome(m, again)));
     } catch (err) {
       if (controller.signal.aborted) {
-        patchLast((m) => ({ ...m, streaming: false })); // stopped by the user or left the page
-      } else {
+        patchLast((m) => unknownOutcome(m, again)); // stopped by the user: the server finishes what it started
+      } else if (err instanceof ApiError && err.status < 500) {
+        const busyNow = err.status === 409 || err.status === 429; // refused before anything ran
         patchLast((m) => ({
           ...m,
           text: friendly(err),
           error: true,
           streaming: false,
+          retry: busyNow ? { ...again, label: "Retry" } : undefined,
         }));
+      } else {
+        patchLast((m) => unknownOutcome(m, again));
       }
     } finally {
       setBusy(false);
@@ -283,6 +314,25 @@ export function ChatWindow() {
                   message={m}
                   chips={i === messages.length - 1 && !busy && m.role === "assistant" ? suggestionsFor(m.tools) : undefined}
                   onChip={onChip}
+                  onChoose={
+                    i === messages.length - 1 && !busy
+                      ? (clarificationId, value, label) => void send(value, { clarificationId, display: label })
+                      : undefined
+                  }
+                  onRetry={
+                    i === messages.length - 1 && !busy
+                      ? (failed) => void send(failed.retry!.message, { ...failed.retry, retry: true })
+                      : undefined
+                  }
+                  onFeedback={
+                    i === messages.length - 1 && !busy && m.role === "assistant" && idRef.current
+                      ? (rating) =>
+                          void api(`/conversations/${idRef.current}/feedback`, {
+                            method: "POST",
+                            body: JSON.stringify({ rating }),
+                          }).catch(() => undefined)
+                      : undefined
+                  }
                 />
               ),
             )

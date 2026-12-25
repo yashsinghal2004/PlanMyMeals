@@ -116,3 +116,74 @@ class ChatMessageRow(Base):
     content: Mapped[str] = mapped_column(Text)
     meta: Mapped[dict | None] = mapped_column(JSON, nullable=True)  # tools used, intent, safety notes
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now)
+
+
+class MonitorEventRow(Base):
+    """One scalar quality signal (never text, never a user id) used for drift detection. Pruned by retention."""
+
+    __tablename__ = "monitor_events"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now, index=True)
+    signal: Mapped[str] = mapped_column(String(24), index=True)  # retrieval_fuzzy | retrieval_status | intent | ...
+    value: Mapped[float | None] = mapped_column(Float, nullable=True)  # continuous signals
+    label: Mapped[str | None] = mapped_column(String(40), nullable=True)  # categorical signals
+
+
+class ActionRow(Base):
+    """One user action (a chat turn or a write request). A retry with the same id replays `outcome`."""
+
+    __tablename__ = "actions"
+
+    user_id: Mapped[str] = mapped_column(ForeignKey("users.id"), primary_key=True)
+    action_id: Mapped[str] = mapped_column(String(80), primary_key=True)
+    fingerprint: Mapped[str] = mapped_column(String(64))  # SHA-256 of the request payload, never the payload itself
+    status: Mapped[str] = mapped_column(String(12))  # running | done | failed
+    conversation_id: Mapped[str | None] = mapped_column(String(32), nullable=True)
+    outcome: Mapped[dict | None] = mapped_column(JSON, nullable=True)
+    lease_until: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now)
+
+
+class WriteReceiptRow(Base):
+    """Proof that one logical write committed. Inserted in the same transaction as the rows it describes, so the
+    primary key makes the write happen at most once and lets an uncertain commit be reconciled."""
+
+    __tablename__ = "write_receipts"
+
+    user_id: Mapped[str] = mapped_column(ForeignKey("users.id"), primary_key=True)
+    op_key: Mapped[str] = mapped_column(String(160), primary_key=True)
+    action_id: Mapped[str | None] = mapped_column(String(80), nullable=True, index=True)
+    kind: Mapped[str] = mapped_column(String(12))  # log | remove | update
+    fingerprint: Mapped[str] = mapped_column(String(64))
+    result: Mapped[dict] = mapped_column(JSON)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now)
+
+
+class ClarificationRow(Base):
+    """An unanswered "which one did you mean?". The answer is applied by code, never by a model."""
+
+    __tablename__ = "clarifications"
+
+    id: Mapped[str] = mapped_column(String(32), primary_key=True, default=lambda: uuid.uuid4().hex)
+    user_id: Mapped[str] = mapped_column(ForeignKey("users.id"), index=True)
+    conversation_id: Mapped[str] = mapped_column(String(32), default="")
+    action_id: Mapped[str | None] = mapped_column(String(80), nullable=True)
+    status: Mapped[str] = mapped_column(String(12), default="open")  # open | closed
+    position: Mapped[int] = mapped_column(Integer, default=0)  # next unanswered item in `queue`
+    queue: Mapped[list] = mapped_column(JSON)
+    log_date: Mapped[date] = mapped_column(Date)  # fixed when asked, so answering after midnight keeps the day
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now)
+
+
+class FeedbackRow(Base):
+    """Optional thumbs up/down on an answer. No free text, so nothing personal can be typed into it."""
+
+    __tablename__ = "feedback"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    user_id: Mapped[str] = mapped_column(ForeignKey("users.id"), index=True)
+    conversation_id: Mapped[str] = mapped_column(String(32), index=True)
+    rating: Mapped[str] = mapped_column(String(4))  # up | down
+    reason: Mapped[str | None] = mapped_column(String(16), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now)

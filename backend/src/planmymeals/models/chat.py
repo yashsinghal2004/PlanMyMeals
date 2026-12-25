@@ -24,6 +24,12 @@ class StreamChatIn(BaseModel):
     conversation_id: str | None = Field(
         default=None, max_length=32, description="continue a saved chat; omit to start one"
     )
+    action_id: str | None = Field(
+        default=None, pattern=r"^[A-Za-z0-9_\-]{8,64}$", description="client-generated; reuse it to retry safely"
+    )
+    clarification_id: str | None = Field(
+        default=None, max_length=32, description="answer this specific question; a stale one saves nothing"
+    )
 
 
 class RenameIn(BaseModel):

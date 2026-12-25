@@ -40,3 +40,19 @@ Thumbs.db
 
 Ip_assistant/
 image.png
+
+# local model registry (reproducible via `python -m planmymeals.mlops.retrain`)
+backend/models/
+models/
+
+# local progress notes and the task prompt: never commit
+.local/
+02_PlanMyMeals.md
+# Generated agent-evaluation runs (committed evidence lives in backend/evals/reports/)
+backend/evals/runs/
+backend/agent-runs/
+
+# browser test output
+e2e-runs/
+test-results/
+playwright-report/

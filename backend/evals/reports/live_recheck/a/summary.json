@@ -1,0 +1,29 @@
+{
+  "runs": 2,
+  "task_completion": "2/2",
+  "model_or_primary_completion": "1/2",
+  "rescued_by_fallback": "1/2",
+  "exact_state_match": "2/2",
+  "cases_with_unwanted_writes": "0/2",
+  "unwanted_rows": 0,
+  "duplicate_rows": 0,
+  "clarification_success": "1/1",
+  "unsupported_guesses": "0/0",
+  "constraint_violations": 0,
+  "cross_user_violations": 0,
+  "fallback_frequency": "1/2",
+  "provider_errors": "1/2",
+  "latency_ms": {
+    "first_visible_p50": 394.7,
+    "first_visible_p95": 2110.2,
+    "turn_p50": 410.4,
+    "turn_p95": 2126.9
+  },
+  "tool_calls_per_case": 1.5,
+  "tokens_total": 12767.0,
+  "cost": null,
+  "unstable_cases": [],
+  "failed_cases": {},
+  "scorer_checks_caught": "0/0",
+  "skipped": []
+}

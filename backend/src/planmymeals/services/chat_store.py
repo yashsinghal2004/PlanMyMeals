@@ -8,7 +8,7 @@ from typing import Any
 from sqlalchemy import delete, select
 from sqlalchemy.ext.asyncio import async_sessionmaker
 
-from planmymeals.db.models import ChatMessageRow, ConversationRow
+from planmymeals.db.models import ActionRow, ChatMessageRow, ClarificationRow, ConversationRow, FeedbackRow
 
 TITLE_MAX = 80
 LIST_LIMIT = 100
@@ -95,8 +95,16 @@ class ChatStore:
             row = await self._get(session, user_id, conversation_id)
             if row is None:
                 return False
-            await session.execute(delete(ChatMessageRow).where(ChatMessageRow.conversation_id == conversation_id))
+            for model in (ChatMessageRow, ActionRow, ClarificationRow, FeedbackRow):  # everything said in this chat
+                await session.execute(delete(model).where(model.conversation_id == conversation_id))
             await session.delete(row)
+            return True
+
+    async def add_feedback(self, user_id: str, conversation_id: str, rating: str, reason: str | None) -> bool:
+        async with self.sm() as session, session.begin():
+            if await self._get(session, user_id, conversation_id) is None:
+                return False
+            session.add(FeedbackRow(user_id=user_id, conversation_id=conversation_id, rating=rating, reason=reason))
             return True
 
     @staticmethod

@@ -10,6 +10,7 @@ import { MacroBar } from "@/components/dashboard/macro-bar";
 import { CalorieRing } from "@/components/dashboard/calorie-ring";
 import { HistoryChart } from "@/components/dashboard/history-chart";
 import { QuickLog } from "@/components/dashboard/quick-log";
+import { SampleDataNote } from "@/components/ui/sample-data-note";
 import { NextStepCard, nextStep } from "@/components/dashboard/next-step";
 
 export default function DashboardPage() {
@@ -22,6 +23,12 @@ export default function DashboardPage() {
   });
   const remove = useMutation({
     mutationFn: (id: number) => api<void>(`/meals/${id}`, { method: "DELETE" }),
+    onSuccess: () => qc.invalidateQueries(),
+  });
+
+  const edit = useMutation({
+    mutationFn: (v: { id: number; servings: number }) =>
+      api<DaySummary>(`/meals/${v.id}`, { method: "PATCH", body: JSON.stringify({ servings: v.servings }) }),
     onSuccess: () => qc.invalidateQueries(),
   });
 
@@ -61,8 +68,9 @@ export default function DashboardPage() {
         )}
       </Card>
 
-      <div className="md:col-span-2">
+      <div className="space-y-2 md:col-span-2">
         <QuickLog />
+        <SampleDataNote />
       </div>
 
       <Card>
@@ -76,6 +84,11 @@ export default function DashboardPage() {
 
       <Card className="md:col-span-2">
         <CardTitle>Eaten today</CardTitle>
+        {(edit.isError || remove.isError) && (
+          <p role="alert" className="mb-2 text-sm text-red-600">
+            That change didn&apos;t save. Your log is unchanged; try again.
+          </p>
+        )}
         {day.entries.length === 0 ? (
           <div className="py-4 text-center">
             <p className="text-sm text-slate-600">Nothing logged yet today.</p>
@@ -86,9 +99,20 @@ export default function DashboardPage() {
             {day.entries.map((e) => (
               <li key={e.id} className="flex items-center justify-between py-2 text-sm">
                 <span>
-                  <span className="font-medium">
-                    {e.servings} × {e.food_name}
-                  </span>{" "}
+                  <select
+                    value={e.servings}
+                    disabled={edit.isPending}
+                    onChange={(ev) => edit.mutate({ id: e.id, servings: Number(ev.target.value) })}
+                    aria-label={`Servings of ${e.food_name}`}
+                    className="mr-1 rounded-lg border border-slate-300 bg-white px-1 py-1 text-sm text-slate-900"
+                  >
+                    {[...new Set([0.5, 1, 1.5, 2, 3, 4, 5, 6, e.servings])].sort((a, b) => a - b).map((n) => (
+                      <option key={n} value={n}>
+                        {n}
+                      </option>
+                    ))}
+                  </select>
+                  <span className="font-medium">× {e.food_name}</span>{" "}
                   <span className="text-slate-500">· {label(e.meal_type)}</span>
                 </span>
                 <span className="flex items-center gap-3">

@@ -75,7 +75,13 @@ async def update_profile(
     parts.append(
         view.targets_text(compute_targets(profile)) if profile.is_complete else view.ask_missing(profile.missing_fields)
     )
-    return reply("\n".join(parts), complete=profile.is_complete, missing=profile.missing_fields, rejected=rejected)
+    return reply(
+        "\n".join(parts),
+        complete=profile.is_complete,
+        missing=profile.missing_fields,
+        rejected=rejected,
+        changed=["profile"] if len(rejected) < len(updates) else [],
+    )
 
 
 @tool

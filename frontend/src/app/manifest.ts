@@ -4,7 +4,7 @@ export default function manifest(): MetadataRoute.Manifest {
   return {
     name: "PlanMyMeals",
     short_name: "PlanMyMeals",
-    description: "Verified, allergy-safe meal plans and effortless food tracking.",
+    description: "Meal plans and food tracking by chat. Sample data, not medical advice.",
     start_url: "/chat",
     display: "standalone",
     background_color: "#f8fafc",

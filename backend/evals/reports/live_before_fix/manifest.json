@@ -1,0 +1,9 @@
+{
+  "config.json": "3694affd83680014d00fc940696e3d94a1b75448d22fb9813672672983e23289",
+  "cases.jsonl": "1bd7c84d55df778c9b7e5c6a77a2bc04876fb5ac281d557440f8df1b4cd82f27",
+  "summary.json": "c1dbc992d2f2101c0f1d474406cbc836cbda7431f41fb587472ec61e976a0dd5",
+  "report.md": "2ba09e96d733a37074627520ba23899ef7bcf2e8ee8f9c86564ec9c02e95e1c8",
+  "bug_log-default-meal.md": "3160d26ca3fe8d75242b592d8342810e71b9266461e5725a1b8577c1685ed4af",
+  "bug_clarify-resubmit.md": "ac780361b151bbfe6f538418acf5cb74ce821831fc8af51827d5edffda19bfb8",
+  "bug_repeat-meal.md": "490c1ab2bd4bcc846939d019b7bb84e43ace0f2ce930671ead81dc29ec98e7d6"
+}

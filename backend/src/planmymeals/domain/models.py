@@ -120,12 +120,18 @@ class FoodItem(BaseModel):
     diet: Diet
     allergens: frozenset[Allergen] = frozenset()
     meal_types: frozenset[MealType] = frozenset()
+    # Provenance. The bundled catalogue is unverified sample data; imported rows state their own.
+    source: str = "bundled sample values (uncited)"
+    verified: bool = False  # True only when a named source was checked for this row
+    allergens_known: bool = True  # False: the source says nothing, so absence cannot be assumed
 
     @property
     def names(self) -> tuple[str, ...]:
         return (self.name, *self.aliases)
 
     def is_allowed(self, diet: Diet, allergies: frozenset[Allergen] | set[Allergen]) -> bool:
+        if allergies and not self.allergens_known:  # unknown is not "none": keep it away from anyone with allergies
+            return False
         return self.diet in ALLOWED_FOOD_DIETS[diet] and not (self.allergens & set(allergies))
 
 

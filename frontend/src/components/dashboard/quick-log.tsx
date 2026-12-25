@@ -4,8 +4,15 @@ import { useEffect, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api, ApiError } from "@/lib/api";
 import { label } from "@/lib/format";
+import { newActionId } from "@/lib/ids";
 import type { DaySummary, Food, MealType } from "@/lib/types";
 import { Card, CardTitle } from "@/components/ui/card";
+
+interface LogAction {
+  food: Food;
+  body: string;
+  key: string;
+}
 
 const MEALS: MealType[] = ["breakfast", "lunch", "dinner", "snack"];
 
@@ -40,10 +47,9 @@ export function QuickLog() {
   });
 
   const log = useMutation({
-    mutationFn: (food: Food) =>
-      api<DaySummary>("/meals", { method: "POST", body: JSON.stringify({ food_id: food.id, servings, meal_type: meal }) }).then(
-        (day) => ({ food, day }),
-      ),
+    // `body` and `key` are fixed at the tap, so "Retry" repeats exactly that action and cannot log it twice.
+    mutationFn: ({ food, body, key }: LogAction) =>
+      api<DaySummary>("/meals", { method: "POST", headers: { "Idempotency-Key": key }, body }).then((day) => ({ food, day })),
     onSuccess: ({ food, day }) => {
       const entry = [...day.entries].reverse().find((e) => e.food_id === food.id);
       setLast(entry ? { id: entry.id, name: food.name } : null);
@@ -117,7 +123,13 @@ export function QuickLog() {
                 <button
                   type="button"
                   disabled={log.isPending}
-                  onClick={() => log.mutate(f)}
+                  onClick={() =>
+                    log.mutate({
+                      food: f,
+                      key: newActionId(),
+                      body: JSON.stringify({ food_id: f.id, servings, meal_type: meal }),
+                    })
+                  }
                   aria-label={`Log ${f.name}`}
                   className="flex w-full items-center justify-between gap-2 rounded-lg border border-slate-200 px-3 py-2 text-left text-sm hover:border-brand-300 hover:bg-brand-50 disabled:opacity-60"
                 >
@@ -144,7 +156,10 @@ export function QuickLog() {
       <div aria-live="polite" className="mt-3 min-h-5 text-sm">
         {log.isError && (
           <span role="alert" className="text-red-600">
-            {log.error instanceof ApiError ? log.error.message : "Couldn't log that. Try again."}
+            {log.error instanceof ApiError ? log.error.message : "Couldn't confirm that was saved."}{" "}
+            <button type="button" onClick={() => log.variables && log.mutate(log.variables)} className="font-medium underline">
+              Retry
+            </button>
           </span>
         )}
         {last && !log.isError && (

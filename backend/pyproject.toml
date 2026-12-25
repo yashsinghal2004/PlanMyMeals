@@ -4,8 +4,8 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "planmymeals"
-version = "2.0.0"
-description = "AI nutrition assistant: LangGraph orchestration, hybrid food retrieval, verified meal plans."
+version = "2.1.0"
+description = "AI nutrition assistant: LangGraph orchestration, hybrid food retrieval, code-checked meal plans."
 readme = "README.md"
 requires-python = ">=3.10"
 license = { text = "MIT" }
@@ -27,6 +27,9 @@ dependencies = [
     "mcp>=2.3,<3",
     "redis>=5",
     "opentelemetry-api>=1.27",
+    "numpy>=1.26",
+    "prometheus-client>=0.20",
+    "alembic>=1.13",
 ]
 
 [project.optional-dependencies]
@@ -35,7 +38,9 @@ observability = [
     "opentelemetry-exporter-otlp-proto-http>=1.27",
     "opentelemetry-instrumentation-fastapi>=0.48b0",
 ]
+mlflow = ["mlflow-skinny>=2.14"]  # optional experiment tracking; a local JSONL ledger is always written
 postgres = ["asyncpg>=0.29"]
+ml = ["torch>=2.2", "pandas>=2.0"]  # offline only: challenger comparison + reliability report; never imported when serving
 embeddings = ["fastembed>=0.4"]  # local ONNX embeddings (Snowflake Arctic Embed XS), CPU-only
 dev = [
     "pytest>=8",
@@ -44,6 +49,7 @@ dev = [
     "httpx>=0.27",
     "fakeredis>=2.23",
     "opentelemetry-sdk>=1.27",
+    "opentelemetry-exporter-otlp-proto-http>=1.27",
     "ruff>=0.5",
     "mypy>=1.10",
 ]
@@ -56,7 +62,7 @@ planmymeals-mcp = "planmymeals.mcp_server.__main__:main"
 where = ["src"]
 
 [tool.setuptools.package-data]
-planmymeals = ["data/*.csv"]
+planmymeals = ["data/*.csv", "data/*.json"]
 
 [tool.ruff]
 line-length = 120
@@ -83,6 +89,7 @@ plugins = ["pydantic.mypy"]
 [tool.pytest.ini_options]
 asyncio_mode = "auto"
 testpaths = ["tests"]
+pythonpath = ["."]  # tests import the evals package; bare `pytest` (as CI runs it) does not add the cwd
 addopts = "-q --strict-markers"
 filterwarnings = ["ignore::DeprecationWarning"]
 

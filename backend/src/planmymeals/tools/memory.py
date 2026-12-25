@@ -22,7 +22,7 @@ async def remember_dislikes(foods: list[str]) -> str:
     parts = [f"Noted: I'll leave out {', '.join(added)} from plans and suggestions."] if added else []
     if unknown:
         parts.append(f"I don't have {', '.join(unknown)} in my catalogue, so I can't filter it out yet.")
-    return reply("\n".join(parts) or "Nothing new to remember.")
+    return reply("\n".join(parts) or "Nothing new to remember.", changed=["memory"] if added else [])
 
 
 @tool
@@ -46,4 +46,4 @@ async def forget(scope: Literal["dislikes", "conditions", "all"]) -> str:
             " I'll now treat you as having no medical conditions, so if that's not accurate, "
             "please check with your doctor before following any plan."
         )
-    return reply(text)
+    return reply(text, changed=["memory"])

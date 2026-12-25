@@ -15,6 +15,10 @@ ENV PYTHONUNBUFFERED=1 \
     PMM_DATABASE_URL=sqlite+aiosqlite:////data/planmymeals.db \
     PMM_CHECKPOINT_PATH=/data/checkpoints.sqlite
 COPY --from=build /install /usr/local
+WORKDIR /app
+# Schema migrations: run `alembic upgrade head` as a deploy step (k8s initContainer / compose one-shot), not at app start.
+COPY alembic.ini ./
+COPY migrations ./migrations
 RUN useradd --create-home --uid 10001 app && mkdir /data && chown app /data
 USER app
 VOLUME ["/data"]

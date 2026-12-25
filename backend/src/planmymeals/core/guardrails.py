@@ -24,6 +24,16 @@ _FIGURE = re.compile(
 _NUMBER = re.compile(r"\d[\d,]*(?:\.\d+)?")
 TOLERANCE = 1.0  # displayed values are rounded
 
+# "I've logged it" is only allowed when something was in fact written during this turn.
+_SAVE_CLAIM = re.compile(
+    r"\bi(?:'ve| have)?\s+(?:now\s+|just\s+|already\s+)?"
+    r"(?:logged|added|saved|recorded|removed|deleted|updated|corrected)\b"
+    r"|\b(?:has|have) been (?:logged|added|saved|recorded|removed|deleted|updated|corrected)\b"
+    r"|^(?:done[!,.]?\s+)?(?:logged|added|saved|removed)\b",
+    re.I,
+)
+NOT_SAVED_REPLY = "Nothing was saved from that message. Tell me what you ate, or check Today's log."
+
 NO_GUESS_REPLY = (
     "I don't have a verified figure for that, so I won't guess one. I can look up your daily targets, a food's "
     "nutrition or today's progress, or build a meal plan. Just ask."
@@ -88,6 +98,7 @@ class Verdict:
     reply: str = ""
     bad: list[str] = field(default_factory=list)
     repair: str | None = None  # set -> ask the model once more with this note instead of replying
+    false_claim: bool = False  # the model said it saved something when nothing was written
 
 
 def judge_reply(
@@ -97,10 +108,14 @@ def judge_reply(
     notes: list[str],
     *,
     can_repair: bool,
+    saved: bool = True,
 ) -> Verdict:
     refusals = list(dict.fromkeys(r.text for r in results if r.refused and r.text))
     bad: list[str] = []
-    if refusals:  # the model must never contradict a refusal (e.g. "here's your plan!")
+    false_claim = not saved and not refusals and bool(_SAVE_CLAIM.search(answer.strip()))
+    if false_claim:
+        reply = NOT_SAVED_REPLY
+    elif refusals:  # the model must never contradict a refusal (e.g. "here's your plan!")
         reply = "\n\n".join(refusals)
     else:
         bad = unverified_figures(answer, sources)
@@ -115,4 +130,4 @@ def judge_reply(
     for note in notes:
         if note not in reply:
             reply += f"\n\nNote: {note}"
-    return Verdict(reply=reply.strip(), bad=bad)
+    return Verdict(reply=reply.strip(), bad=bad, false_claim=false_claim)

@@ -1,0 +1,51 @@
+name: Scheduled retrain
+
+# Weekly + on demand. Retraining is deterministic, so unchanged data is a no-op; changed data produces a PR with the
+# new versioned model, metrics, and drift baseline for a human to review. Nothing auto-deploys.
+on:
+  schedule:
+    - cron: "17 3 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pull-requests: write
+
+defaults:
+  run:
+    working-directory: backend
+
+jobs:
+  retrain:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: backend/pyproject.toml
+      - run: pip install -e ".[dev,ml]" --extra-index-url https://download.pytorch.org/whl/cpu
+      - name: Validate data contract
+        run: python -m planmymeals.data.contract
+      - name: Retrain (gated: absolute quality floors + no regression vs the promoted model)
+        run: python -m planmymeals.mlops.retrain --publish --challenger
+      - name: Re-run eval gates against the new model
+        run: python -m evals.run && python evals/check_thresholds.py
+      - name: Upload run ledger
+        uses: actions/upload-artifact@v4
+        with:
+          name: model-registry
+          path: backend/models
+      - name: Open a PR if the model changed
+        uses: peter-evans/create-pull-request@v6
+        with:
+          branch: bot/retrain
+          title: "Retrain retrieval-confidence model"
+          commit-message: "Retrain retrieval-confidence model and refresh drift baseline"
+          body: "Automated retrain. Metrics and lineage are in the `model-registry` artifact of this workflow run."
+          add-paths: |
+            backend/src/planmymeals/data/confidence_model.json
+            backend/src/planmymeals/data/drift_baseline.json
+            backend/evals/results.json
+            backend/evals/results.md

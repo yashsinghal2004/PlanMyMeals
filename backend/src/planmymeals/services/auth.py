@@ -1,10 +1,14 @@
 from __future__ import annotations
 
+from collections.abc import Awaitable, Callable
+
+from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import async_sessionmaker
 
 from planmymeals.core.config import Settings
 from planmymeals.core.security import create_access_token, hash_password, verify_password
+from planmymeals.db.models import ConversationRow
 from planmymeals.db.repositories import UserRepo
 
 _DUMMY_HASH = hash_password("timing-equaliser")  # verified for unknown emails to blunt user enumeration
@@ -19,8 +23,13 @@ class InvalidCredentialsError(Exception):
 
 
 class AuthService:
-    def __init__(self, sm: async_sessionmaker, settings: Settings) -> None:
-        self.sm, self.settings = sm, settings
+    def __init__(
+        self,
+        sm: async_sessionmaker,
+        settings: Settings,
+        purge: Callable[[str, list[str]], Awaitable[None]] | None = None,
+    ) -> None:
+        self.sm, self.settings, self.purge = sm, settings, purge
 
     def _token(self, user_id: str) -> str:
         return create_access_token(user_id, self.settings.resolved_jwt_secret, self.settings.jwt_ttl_minutes)
@@ -43,4 +52,8 @@ class AuthService:
 
     async def delete_account(self, user_id: str) -> None:
         async with self.sm() as session, session.begin():
+            stmt = select(ConversationRow.id).where(ConversationRow.user_id == user_id)
+            conversations = list((await session.execute(stmt)).scalars())
             await UserRepo(session).delete_everything(user_id)
+        if self.purge:  # the chat checkpoints live in a second store
+            await self.purge(user_id, conversations)

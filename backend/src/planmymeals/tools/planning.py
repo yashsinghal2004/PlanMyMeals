@@ -13,7 +13,7 @@ from planmymeals.tools._common import refuse, reply
 
 @tool
 async def make_meal_plan(days: int = 1, max_kcal: float | None = None) -> str:
-    """Build a verified meal plan (breakfast, lunch, dinner, snack) for 1-7 days that respects the user's diet,
+    """Build a code-checked meal plan (breakfast, lunch, dinner, snack) for 1-7 days that respects the user's diet,
     allergies and dislikes. `max_kcal` only if the user states their own daily calorie limit. Foods and portions are
     chosen by code, so never invent or alter the plan: relay `display`."""
     user, d = current()

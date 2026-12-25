@@ -31,6 +31,13 @@ class FastEmbedEmbedder:
     def _query(self, text: str) -> list[float]:
         return next(iter(self._load().query_embed([text]))).tolist()
 
+    def _queries(self, texts: list[str]) -> list[list[float]]:
+        return [v.tolist() for v in self._load().query_embed(texts)]
+
+    async def embed_queries(self, texts: Sequence[str]) -> list[list[float]]:
+        """One ONNX forward pass for several queries (used by the micro-batcher)."""
+        return await asyncio.to_thread(self._queries, list(texts))
+
     async def embed(self, texts: Sequence[str]) -> list[list[float]]:
         return await asyncio.to_thread(self._passages, list(texts))
 

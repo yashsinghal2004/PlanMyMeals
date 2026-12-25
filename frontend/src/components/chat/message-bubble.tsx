@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useState } from "react";
 import { Markdown } from "@/components/markdown";
 import type { Chip } from "@/lib/suggestions";
+import type { ClarifyOption } from "@/lib/sse";
 
 export interface ChatMessage {
   id: number;
@@ -14,6 +15,21 @@ export interface ChatMessage {
   tools?: string[];
   /** Verified results of tools (targets, plans, logs...), built by code on the server, shown apart from the model's words. */
   cards?: string[];
+  /** Who produced the answer: "agent:<model>", "offline", "offline-fallback" or "code". */
+  provider?: string;
+  /** What this turn actually wrote, according to the server. */
+  saved?: string[];
+  question?: { id: string; query: string; options: ClarifyOption[] };
+  /** Set when the send can be repeated safely: the same action id never saves twice. */
+  retry?: { message: string; actionId: string; clarificationId?: string; label: string };
+}
+
+export function providerLabel(provider: string): string {
+  if (provider === "offline") return "Answered by the offline assistant";
+  if (provider === "offline-fallback") return "AI unavailable: answered by the offline assistant";
+  if (provider === "code") return "Applied by the app (no AI)";
+  if (provider.startsWith("agent:")) return `Answered by AI model ${provider.slice(6)}`;
+  return "";
 }
 
 /** Where a reply is best continued visually, keyed by the tool that produced it. */
@@ -31,8 +47,23 @@ function followUp(tools: string[] | undefined) {
   return undefined;
 }
 
-export function MessageBubble({ message, chips, onChip }: { message: ChatMessage; chips?: Chip[]; onChip?: (chip: Chip) => void }) {
+export function MessageBubble({
+  message,
+  chips,
+  onChip,
+  onChoose,
+  onRetry,
+  onFeedback,
+}: {
+  message: ChatMessage;
+  chips?: Chip[];
+  onChip?: (chip: Chip) => void;
+  onChoose?: (questionId: string, value: string, label: string) => void;
+  onRetry?: (message: ChatMessage) => void;
+  onFeedback?: (rating: "up" | "down") => void;
+}) {
   const [copied, setCopied] = useState(false);
+  const [rated, setRated] = useState(false);
 
   async function copy() {
     try {
@@ -74,6 +105,41 @@ export function MessageBubble({ message, chips, onChip }: { message: ChatMessage
             <Markdown>{card}</Markdown>
           </div>
         ))}
+      {message.question && onChoose && !message.streaming && (
+        <div className="ml-1 flex flex-wrap gap-2" role="group" aria-label={`Which ${message.question.query}?`}>
+          {message.question.options.map((o) => (
+            <button
+              key={o.value}
+              type="button"
+              onClick={() => onChoose(message.question!.id, o.value, o.label)}
+              className="rounded-lg border border-brand-300 bg-white px-3 py-2 text-left text-sm text-slate-800 hover:bg-brand-50"
+            >
+              {o.label}
+            </button>
+          ))}
+          <button
+            type="button"
+            onClick={() => onChoose(message.question!.id, "skip", "Skip")}
+            className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-600 hover:bg-slate-100"
+          >
+            Skip
+          </button>
+        </div>
+      )}
+      {message.saved && message.saved.length > 0 && (
+        <p className="ml-1 text-xs font-medium text-brand-700" data-testid="saved-state">
+          ✓ In your log: {message.saved.join("; ")}
+        </p>
+      )}
+      {message.retry && onRetry && (
+        <button
+          type="button"
+          onClick={() => onRetry(message)}
+          className="ml-1 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-sm font-medium text-slate-800 hover:bg-slate-100"
+        >
+          {message.retry.label}
+        </button>
+      )}
       {chips && chips.length > 0 && !message.error && !message.streaming && (
         <div className="ml-1 flex flex-wrap gap-2" aria-label="Suggested next steps">
           {chips.map((c) => (
@@ -89,6 +155,29 @@ export function MessageBubble({ message, chips, onChip }: { message: ChatMessage
         </div>
       )}
       <div className="mt-1 ml-1 flex items-center gap-3 text-xs">
+        {message.provider && !message.streaming && <span className="text-slate-500">{providerLabel(message.provider)}</span>}
+        {onFeedback && !message.error && !message.streaming && message.text && (
+          <span className="flex items-center gap-1 text-slate-500">
+            {rated ? (
+              <span role="status">Thanks for the feedback</span>
+            ) : (
+              (["up", "down"] as const).map((r) => (
+                <button
+                  key={r}
+                  type="button"
+                  aria-label={r === "up" ? "Helpful answer" : "Unhelpful answer"}
+                  onClick={() => {
+                    setRated(true);
+                    onFeedback(r);
+                  }}
+                  className="rounded px-1 hover:bg-slate-100"
+                >
+                  {r === "up" ? "👍" : "👎"}
+                </button>
+              ))
+            )}
+          </span>
+        )}
         {follow && (
           <Link href={follow.href} className="font-medium text-brand-700 hover:underline">
             {follow.text}

@@ -1,6 +1,6 @@
 # Evaluation results
 
-_Generated 2026-12-06 16:15 UTC (catalogue: 120 foods)_
+_Generated 2026-12-10 07:20 UTC (catalogue: 120 foods)_
 
 ## 1. Food retrieval (100 labelled queries incl. aliases, plurals, typos)
 
@@ -24,7 +24,7 @@ Hybrid misses:
 - Intent accuracy: **100.0%**
 - Profile-field accuracy: **100.0%**
 - Meal-item exact match: **100.0%**
-- p50 latency: 0.2 ms
+- p50 latency: 0.1 ms
 
 ## 3. Meal planner (300 synthetic users)
 
@@ -41,3 +41,13 @@ Hybrid misses:
 | fat vs target, median | -45.3% | +2.9% |
 | carbs vs target, median | +16.2% | +3.6% |
 | distinct foods per day, median | 11 | 8 |
+
+## 4. Retrieval-confidence model (logistic regression, out-of-fold, 278 candidates, 100 positives)
+
+| Metric | Calibrated model | Fuzzy score alone |
+|---|---|---|
+| ROC-AUC | 0.9989 | 0.9822 |
+| PR-AUC | 0.9982 | n/a |
+| Brier score | 0.0110 | n/a |
+| Expected calibration error | 0.0196 | n/a |
+| Precision / recall @ 0.5 | 1.000 / 0.970 | n/a |

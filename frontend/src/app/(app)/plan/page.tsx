@@ -9,6 +9,7 @@ import type { MealPlan, PlanResponse } from "@/lib/types";
 import { Button } from "@/components/ui/button";
 import { Card, CardTitle } from "@/components/ui/card";
 import { MacroBar } from "@/components/dashboard/macro-bar";
+import { SampleDataNote } from "@/components/ui/sample-data-note";
 
 const MEAL_ICON: Record<string, string> = { breakfast: "🌅", lunch: "☀️", dinner: "🌙", snack: "🍎" };
 const DAY_OPTIONS = [1, 3, 5, 7];
@@ -27,7 +28,7 @@ function PlanDay({ plan, title }: { plan: MealPlan; title?: string }) {
           <MacroBar name="Fat" value={plan.totals.fat_g} target={t.fat_g} unit="g" />
         </div>
         <p className="mt-3 text-xs text-slate-500">
-          ✓ Checked against your diet and allergies · within {Math.abs(plan.calorie_error_pct).toFixed(1)}% of your calorie target
+          Filtered by your diet and listed allergens · within {Math.abs(plan.calorie_error_pct).toFixed(1)}% of your calorie target
         </p>
       </Card>
 
@@ -91,7 +92,7 @@ export default function PlanPage() {
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
           <h1 className="text-2xl font-bold">Your meal plan</h1>
-          <p className="text-sm text-slate-600">Every plan is verified against your diet, allergies and calorie floor.</p>
+          <p className="text-sm text-slate-600">Plans are filtered by your diet and listed allergens, with a calorie floor.</p>
         </div>
         <div className="flex items-center gap-2">
           <label className="text-sm text-slate-600" htmlFor="days">
@@ -114,6 +115,8 @@ export default function PlanPage() {
           </Button>
         </div>
       </div>
+
+      <SampleDataNote />
 
       {err && (
         <p role="alert" className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">

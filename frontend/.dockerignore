@@ -5,3 +5,7 @@ node_modules
 coverage
 tests
 *.md
+e2e
+e2e-runs
+test-results
+playwright.config.ts

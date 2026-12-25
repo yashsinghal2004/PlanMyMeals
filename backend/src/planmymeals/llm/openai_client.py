@@ -12,13 +12,15 @@ import logging
 import re
 import time
 from collections.abc import Mapping, Sequence
-from typing import TypeVar
+from typing import Any, TypeVar
 
 import openai
 from pydantic import BaseModel
 
+from planmymeals.core.metrics import Metrics
 from planmymeals.domain.models import Allergen, Diet, FoodItem, MealType, Targets
 from planmymeals.llm.base import LLMError
+from planmymeals.llm.resilience import retry_async
 from planmymeals.llm.schemas import PlanProposal, TurnAnalysis
 
 log = logging.getLogger(__name__)
@@ -69,7 +71,7 @@ def _extract_json(text: str) -> str:
     return text[start : end + 1] if start != -1 and end > start else text
 
 
-def _log_usage(op: str, model: str, started: float, usage: object) -> None:
+def _log_usage(op: str, model: str, started: float, usage: object, metrics: Metrics | None = None) -> None:
     """One line per LLM call with token usage and latency. Never logs message content (privacy)."""
     prompt = getattr(usage, "prompt_tokens", None)
     completion = getattr(usage, "completion_tokens", None)
@@ -77,6 +79,11 @@ def _log_usage(op: str, model: str, started: float, usage: object) -> None:
     if total is None and prompt is not None and completion is not None:
         total = prompt + completion
     latency_ms = round((time.perf_counter() - started) * 1000)
+    if metrics:
+        metrics.llm_latency.labels(op).observe(latency_ms / 1000)
+        for kind, n in (("prompt", prompt), ("completion", completion)):
+            if n:
+                metrics.llm_tokens.labels(op, kind).inc(n)
     log.info(
         "llm call op=%s model=%s prompt_tokens=%s completion_tokens=%s total_tokens=%s latency_ms=%d",
         op,
@@ -96,6 +103,17 @@ def _log_usage(op: str, model: str, started: float, usage: object) -> None:
     )
 
 
+def retry_counting_client(metrics: Metrics | None, client: str) -> Any:
+    """The SDK retries inside one call, where callers cannot see it. It numbers each attempt in a header, so count
+    those here. Nothing from the request body or credentials is read."""
+
+    async def on_request(request: Any) -> None:  # httpx or httpx2, whichever the SDK ships with
+        if metrics and request.headers.get("x-stainless-retry-count", "0") != "0":
+            metrics.llm_retries.labels(client).inc()
+
+    return openai.DefaultAsyncHttpxClient(event_hooks={"request": [on_request]})
+
+
 class OpenAIClient:
     name = "openai"
 
@@ -107,12 +125,18 @@ class OpenAIClient:
         max_retries: int,
         base_url: str | None = None,
         native_structured_outputs: bool = True,
+        metrics: Metrics | None = None,
     ) -> None:
         self.model = model
+        self.metrics = metrics
         self.name = "openai" if base_url is None else "openai-compatible"
         self._native = native_structured_outputs
         self._client = openai.AsyncOpenAI(
-            api_key=api_key, base_url=base_url, timeout=timeout_s, max_retries=max_retries
+            api_key=api_key,
+            base_url=base_url,
+            timeout=timeout_s,
+            max_retries=max_retries,
+            http_client=retry_counting_client(metrics, "parser"),
         )
 
     async def _parse(self, schema: type[T], system: str, user: str, op: str) -> T:
@@ -129,7 +153,7 @@ class OpenAIClient:
         except openai.OpenAIError as exc:
             raise LLMError(f"{op}: {exc}") from exc
         msg = resp.choices[0].message
-        _log_usage(op, self.model, start, resp.usage)
+        _log_usage(op, self.model, start, resp.usage, self.metrics)
         if msg.parsed is None:
             raise LLMError(f"{op}: no parsed output (refusal={getattr(msg, 'refusal', None)!r})")
         return msg.parsed
@@ -150,7 +174,7 @@ class OpenAIClient:
             )
         except openai.OpenAIError as exc:
             raise LLMError(f"{op}: {exc}") from exc
-        _log_usage(op, self.model, start, resp.usage)
+        _log_usage(op, self.model, start, resp.usage, self.metrics)
         content = resp.choices[0].message.content or ""
         try:
             return schema.model_validate_json(_extract_json(content))
@@ -186,10 +210,22 @@ class OpenAIClient:
 
 
 class OpenAIEmbedder:
+    """Hosted embeddings: batched (the API caps inputs per request) and retried on transient errors only."""
+
+    BATCH = 96
+
     def __init__(self, api_key: str, model: str, timeout_s: float) -> None:
         self.model = model
-        self._client = openai.AsyncOpenAI(api_key=api_key, timeout=timeout_s)  # embeddings: OpenAI only
+        # max_retries=0: retry_async owns the retry policy (jitter, retryable-only) so retries don't multiply.
+        self._client = openai.AsyncOpenAI(api_key=api_key, timeout=timeout_s, max_retries=0)
+
+    async def _embed_batch(self, batch: list[str]) -> list[list[float]]:
+        resp = await retry_async(lambda: self._client.embeddings.create(model=self.model, input=batch))
+        return [d.embedding for d in resp.data]
 
     async def embed(self, texts: Sequence[str]) -> list[list[float]]:
-        resp = await self._client.embeddings.create(model=self.model, input=list(texts))
-        return [d.embedding for d in resp.data]
+        items = list(texts)
+        out: list[list[float]] = []
+        for i in range(0, len(items), self.BATCH):
+            out += await self._embed_batch(items[i : i + self.BATCH])
+        return out

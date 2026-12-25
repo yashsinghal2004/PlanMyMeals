@@ -351,19 +351,32 @@ def test_tool_text_with_vetted_figures_passes_the_guardrail(make_client):
     assert "modest deficit" in text and reply_of(events) == "Here's a plan that fits you."
 
 
-def test_provider_rate_limit_gets_a_clear_message(make_client, monkeypatch):
+def _rate_limited(*a, **k):
     import httpx
     import openai
 
+    req = httpx.Request("POST", "https://example.invalid")
+    raise openai.RateLimitError("slow down", response=httpx.Response(429, request=req), body=None)
+
+
+def test_provider_rate_limit_falls_back_and_says_so(make_client, monkeypatch):
     c, model = make_client([AIMessage(content="x")])
-
-    def boom(*a, **k):
-        req = httpx.Request("POST", "https://example.invalid")
-        raise openai.RateLimitError("slow down", response=httpx.Response(429, request=req), body=None)
-
-    monkeypatch.setattr(type(model), "_generate", boom)
+    monkeypatch.setattr(type(model), "_generate", _rate_limited)
     events = chat(c, "hello")
-    assert events[-1]["type"] == "error" and "busy" in events[-1]["message"]
+    assert events[-1]["type"] == "done" and events[-1]["provider"] == "offline-fallback"
+    assert "AI model is unavailable" in reply_of(events)
+
+
+def test_provider_rate_limit_with_a_broken_fallback_gets_a_clear_message(make_client, monkeypatch):
+    c, model = make_client([AIMessage(content="x")])
+    monkeypatch.setattr(type(model), "_generate", _rate_limited)
+
+    async def broken(*a, **k):
+        raise RuntimeError("offline path down too")
+
+    monkeypatch.setattr(c.app.state.container.turns.offline, "handle", broken)
+    events = chat(c, "hello")
+    assert events[-1]["type"] == "error" and "busy" in events[-1]["message"] and events[-1]["retryable"]
 
 
 def test_offline_mode_answers_how_to_lose_weight_and_healthy_weight(auth_client):

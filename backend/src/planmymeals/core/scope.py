@@ -7,7 +7,7 @@ another user's data, whatever a prompt-injected message says.
 from __future__ import annotations
 
 from contextvars import ContextVar
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
@@ -33,6 +33,21 @@ class AgentDeps:
 
 ACTIVE_USER: ContextVar[str | None] = ContextVar("active_user", default=None)
 ACTIVE_DEPS: ContextVar[AgentDeps | None] = ContextVar("active_deps", default=None)
+
+
+@dataclass
+class ActionScope:
+    """The user action being served. Writes derive their idempotency keys from it and report back into it."""
+
+    user_id: str
+    action_id: str
+    conversation_id: str = ""
+    writes: list[dict] = field(default_factory=list)  # receipts committed by this action
+    profile_changed: bool = False  # a non-food write (profile, memory) succeeded
+    duplicates_prevented: int = 0
+
+
+ACTIVE_ACTION: ContextVar[ActionScope | None] = ContextVar("active_action", default=None)
 
 
 def current() -> tuple[str, AgentDeps]:

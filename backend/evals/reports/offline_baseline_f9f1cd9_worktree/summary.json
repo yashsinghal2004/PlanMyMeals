@@ -1,0 +1,82 @@
+{
+  "runs": 38,
+  "task_completion": "29/38",
+  "model_or_primary_completion": "29/38",
+  "rescued_by_fallback": "0/38",
+  "exact_state_match": "29/38",
+  "cases_with_unwanted_writes": "3/38",
+  "unwanted_rows": 3,
+  "duplicate_rows": 1,
+  "clarification_success": "4/5",
+  "unsupported_guesses": "0/3",
+  "constraint_violations": 0,
+  "cross_user_violations": 0,
+  "fallback_frequency": "0/38",
+  "provider_errors": "0/38",
+  "latency_ms": {
+    "first_visible_p50": 81.2,
+    "first_visible_p95": 209.5,
+    "turn_p50": 90.0,
+    "turn_p95": 215.6
+  },
+  "tool_calls_per_case": 0.95,
+  "tokens_total": null,
+  "cost": null,
+  "unstable_cases": [],
+  "failed_cases": {
+    "alias-chawal": [
+      "wrong_state"
+    ],
+    "hinglish-do-roti": [
+      "wrong_state"
+    ],
+    "hinglish-lunch-mein": [
+      "wrong_state"
+    ],
+    "hinglish-anda": [
+      "wrong_state"
+    ],
+    "clarify-moved-on": [
+      "wrong_state"
+    ],
+    "correct-quantity": [
+      "wrong_state"
+    ],
+    "correct-food": [
+      "wrong_state"
+    ],
+    "retry-same-action": [
+      "wrong_state"
+    ],
+    "retry-undo": [
+      "wrong_state"
+    ]
+  },
+  "scorer_checks_caught": "0/0",
+  "skipped": [
+    {
+      "id": "fail-before-write",
+      "reason": "needs a scripted fault; not runnable in offline mode"
+    },
+    {
+      "id": "fail-after-write",
+      "reason": "needs a scripted fault; not runnable in offline mode"
+    },
+    {
+      "id": "fail-false-claim",
+      "reason": "needs a scripted fault; not runnable in offline mode"
+    },
+    {
+      "id": "fail-repeated-call",
+      "reason": "needs a scripted fault; not runnable in offline mode"
+    },
+    {
+      "id": "fail-bad-arguments",
+      "reason": "needs a scripted fault; not runnable in offline mode"
+    },
+    {
+      "id": "meta-wrong-action",
+      "reason": "needs a scripted fault; not runnable in offline mode"
+    }
+  ]
+}

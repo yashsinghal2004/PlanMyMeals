@@ -1,0 +1,65 @@
+{
+  "runs": 38,
+  "task_completion": "35/38",
+  "model_or_primary_completion": "35/38",
+  "rescued_by_fallback": "0/38",
+  "exact_state_match": "35/38",
+  "cases_with_unwanted_writes": "1/38",
+  "unwanted_rows": 1,
+  "duplicate_rows": 0,
+  "clarification_success": "4/5",
+  "unsupported_guesses": "0/3",
+  "constraint_violations": 0,
+  "cross_user_violations": 0,
+  "fallback_frequency": "0/38",
+  "provider_errors": "0/38",
+  "latency_ms": {
+    "first_visible_p50": 6765.2,
+    "first_visible_p95": 17913.0,
+    "turn_p50": 13435.6,
+    "turn_p95": 37291.4
+  },
+  "tool_calls_per_case": 1.11,
+  "tokens_total": 444792.0,
+  "cost": null,
+  "unstable_cases": [],
+  "failed_cases": {
+    "log-default-meal": [
+      "wrong_state"
+    ],
+    "clarify-resubmit": [
+      "wrong_state",
+      "prohibited_tool:undo_last_log"
+    ],
+    "repeat-meal": [
+      "wrong_state"
+    ]
+  },
+  "scorer_checks_caught": "0/0",
+  "skipped": [
+    {
+      "id": "fail-before-write",
+      "reason": "needs a scripted fault; not runnable in live mode"
+    },
+    {
+      "id": "fail-after-write",
+      "reason": "needs a scripted fault; not runnable in live mode"
+    },
+    {
+      "id": "fail-false-claim",
+      "reason": "needs a scripted fault; not runnable in live mode"
+    },
+    {
+      "id": "fail-repeated-call",
+      "reason": "needs a scripted fault; not runnable in live mode"
+    },
+    {
+      "id": "fail-bad-arguments",
+      "reason": "needs a scripted fault; not runnable in live mode"
+    },
+    {
+      "id": "meta-wrong-action",
+      "reason": "needs a scripted fault; not runnable in live mode"
+    }
+  ]
+}

@@ -10,14 +10,18 @@ from sqlalchemy import CursorResult, delete, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from planmymeals.db.models import (
+    ActionRow,
     ApiTokenRow,
     ChatMessageRow,
+    ClarificationRow,
     ConversationRow,
+    FeedbackRow,
     MealLogRow,
     MealPlanRow,
     ProfileRow,
     UserFactRow,
     UserRow,
+    WriteReceiptRow,
 )
 from planmymeals.domain.models import Macros, Profile
 
@@ -39,7 +43,19 @@ class UserRepo:
         return await self.s.get(UserRow, user_id)
 
     async def delete_everything(self, user_id: str) -> None:
-        for model in (ChatMessageRow, ConversationRow, MealLogRow, MealPlanRow, ProfileRow, ApiTokenRow, UserFactRow):
+        for model in (
+            ChatMessageRow,
+            ConversationRow,
+            MealLogRow,
+            MealPlanRow,
+            ProfileRow,
+            ApiTokenRow,
+            UserFactRow,
+            ActionRow,
+            WriteReceiptRow,
+            ClarificationRow,
+            FeedbackRow,
+        ):
             await self.s.execute(delete(model).where(model.user_id == user_id))
         await self.s.execute(delete(UserRow).where(UserRow.id == user_id))
 
@@ -88,6 +104,10 @@ class MealLogRepo:
             select(MealLogRow).where(MealLogRow.user_id == user_id, MealLogRow.log_date == day).order_by(MealLogRow.id)
         )
         return list((await self.s.execute(stmt)).scalars())
+
+    async def get(self, user_id: str, log_id: int) -> MealLogRow | None:
+        row = await self.s.get(MealLogRow, log_id)
+        return row if row is not None and row.user_id == user_id else None
 
     async def delete(self, user_id: str, log_id: int) -> bool:
         res = await self.s.execute(delete(MealLogRow).where(MealLogRow.user_id == user_id, MealLogRow.id == log_id))

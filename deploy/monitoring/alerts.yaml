@@ -1,0 +1,80 @@
+# Prometheus Operator rules (apply only if the PrometheusRule CRD exists). Every alert links to a RUNBOOK section.
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: planmymeals
+  namespace: planmymeals
+spec:
+  groups:
+    # SLO burn-rate alerting (docs/SLO.md). Error ratios are recorded once per window, then alerted on as a multiple of
+    # the budget: page on fast burn (2% of the 30d budget in 1h), ticket on slow burn. Both a long and a short window
+    # must breach, so a brief spike that already ended does not page.
+    - name: planmymeals.slo.recording
+      rules:
+        - record: pmm:http_error_ratio:rate5m
+          expr: sum(rate(pmm_http_requests_total{status=~"5.."}[5m])) / clamp_min(sum(rate(pmm_http_requests_total[5m])), 1e-9)
+        - record: pmm:http_slow_ratio:rate5m
+          expr: 1 - (sum(rate(pmm_http_request_duration_seconds_bucket{le="1",route!="/api/v1/chat/stream"}[5m])) / clamp_min(sum(rate(pmm_http_request_duration_seconds_count{route!="/api/v1/chat/stream"}[5m])), 1e-9))
+        - record: pmm:http_error_ratio:rate30m
+          expr: sum(rate(pmm_http_requests_total{status=~"5.."}[30m])) / clamp_min(sum(rate(pmm_http_requests_total[30m])), 1e-9)
+        - record: pmm:http_slow_ratio:rate30m
+          expr: 1 - (sum(rate(pmm_http_request_duration_seconds_bucket{le="1",route!="/api/v1/chat/stream"}[30m])) / clamp_min(sum(rate(pmm_http_request_duration_seconds_count{route!="/api/v1/chat/stream"}[30m])), 1e-9))
+        - record: pmm:http_error_ratio:rate1h
+          expr: sum(rate(pmm_http_requests_total{status=~"5.."}[1h])) / clamp_min(sum(rate(pmm_http_requests_total[1h])), 1e-9)
+        - record: pmm:http_slow_ratio:rate1h
+          expr: 1 - (sum(rate(pmm_http_request_duration_seconds_bucket{le="1",route!="/api/v1/chat/stream"}[1h])) / clamp_min(sum(rate(pmm_http_request_duration_seconds_count{route!="/api/v1/chat/stream"}[1h])), 1e-9))
+        - record: pmm:http_error_ratio:rate6h
+          expr: sum(rate(pmm_http_requests_total{status=~"5.."}[6h])) / clamp_min(sum(rate(pmm_http_requests_total[6h])), 1e-9)
+        - record: pmm:http_slow_ratio:rate6h
+          expr: 1 - (sum(rate(pmm_http_request_duration_seconds_bucket{le="1",route!="/api/v1/chat/stream"}[6h])) / clamp_min(sum(rate(pmm_http_request_duration_seconds_count{route!="/api/v1/chat/stream"}[6h])), 1e-9))
+    - name: planmymeals.slo.burn
+      rules:
+        - alert: AvailabilityBudgetFastBurn
+          expr: pmm:http_error_ratio:rate1h > (14.4 * 0.005) and pmm:http_error_ratio:rate5m > (14.4 * 0.005)
+          for: 2m
+          labels: {severity: page}
+          annotations: {summary: "Availability SLO (99.5%/30d): burning budget 14x too fast", runbook: "docs/RUNBOOK.md#high-error-rate"}
+        - alert: AvailabilityBudgetSlowBurn
+          expr: pmm:http_error_ratio:rate6h > (6 * 0.005) and pmm:http_error_ratio:rate30m > (6 * 0.005)
+          for: 15m
+          labels: {severity: ticket}
+          annotations: {summary: "Availability SLO (99.5%/30d): sustained budget burn", runbook: "docs/RUNBOOK.md#high-error-rate"}
+        - alert: LatencyBudgetFastBurn
+          expr: pmm:http_slow_ratio:rate1h > (14.4 * 0.05) and pmm:http_slow_ratio:rate5m > (14.4 * 0.05)
+          for: 5m
+          labels: {severity: ticket}
+          annotations: {summary: "Latency SLO (95% of requests < 1s): burning budget 14x too fast", runbook: "docs/RUNBOOK.md#high-latency"}
+    - name: planmymeals.slo
+      rules:
+        - alert: HighErrorRate
+          expr: sum(rate(pmm_http_requests_total{status=~"5.."}[5m])) / sum(rate(pmm_http_requests_total[5m])) > 0.02
+          for: 5m
+          labels: {severity: page}
+          annotations: {summary: ">2% of requests failing", runbook: "docs/RUNBOOK.md#high-error-rate"}
+        - alert: HighLatencyP95
+          expr: histogram_quantile(0.95, sum by (le) (rate(pmm_http_request_duration_seconds_bucket{route!="/api/v1/chat/stream"}[5m]))) > 1
+          for: 10m
+          labels: {severity: ticket}
+          annotations: {summary: "p95 API latency above 1s", runbook: "docs/RUNBOOK.md#high-latency"}
+    - name: planmymeals.model
+      rules:
+        - alert: LLMCircuitOpen
+          expr: pmm_circuit_state{name="llm"} == 2
+          for: 2m
+          labels: {severity: ticket}
+          annotations: {summary: "LLM provider circuit open: serving deterministic fallback", runbook: "docs/RUNBOOK.md#llm-provider-down"}
+        - alert: HighLLMFallbackRate
+          expr: sum(rate(pmm_llm_fallbacks_total[15m])) / clamp_min(sum(rate(pmm_llm_calls_total[15m])), 1e-9) > 0.2
+          for: 15m
+          labels: {severity: ticket}
+          annotations: {summary: ">20% of LLM calls degraded to fallback", runbook: "docs/RUNBOOK.md#llm-provider-down"}
+        - alert: UnverifiedFigureSpike
+          expr: sum(rate(pmm_guardrail_events_total{kind="unverified_figures"}[1h])) > 0.05
+          for: 30m
+          labels: {severity: ticket}
+          annotations: {summary: "Model is emitting unverified nutrition numbers more often", runbook: "docs/RUNBOOK.md#guardrail-spike"}
+        - alert: DataDriftDetected
+          expr: max(pmm_drift_alert) == 1
+          for: 1h
+          labels: {severity: ticket}
+          annotations: {summary: "Input/prediction drift above PSI threshold", runbook: "docs/RUNBOOK.md#drift-alert"}

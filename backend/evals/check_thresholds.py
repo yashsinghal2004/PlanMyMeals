@@ -6,7 +6,9 @@ import json
 import sys
 from pathlib import Path
 
-r = json.loads((Path(__file__).parent / "results.json").read_text(encoding="utf-8"))
+# Optional argument: the directory holding results.json (default: evals/).
+_DIR = Path(sys.argv[1]) if len(sys.argv) > 1 else Path(__file__).parent
+r = json.loads((_DIR / "results.json").read_text(encoding="utf-8"))
 hybrid = r["retrieval"]["configs"]["Hybrid (BM25 + fuzzy, RRF)"]
 decision = r["retrieval"]["decision"]
 extraction = r["extraction"][0]
@@ -26,6 +28,10 @@ checks = {
     == decision["unknown_not_silently_logged"].split("/")[1],
     "extraction intent accuracy >= 95%": extraction["intent_accuracy"] >= 0.95,
 }
+conf = r["confidence"]
+checks["confidence model out-of-fold ROC-AUC >= 0.95"] = conf["oof_roc_auc"] >= 0.95
+checks["confidence model beats the fuzzy-score baseline"] = conf["oof_roc_auc"] > conf["baseline_fuzzy_roc_auc"]
+checks["confidence model ECE <= 0.10 (calibrated)"] = conf["oof_ece"] <= 0.10
 for mode in ("algorithmic planner (no LLM)", "adversarial LLM proposals (stress test)"):
     m = planner[mode]
     checks[f"[{mode}] zero hard-constraint violations"] = m["hard constraint violations"] == 0
