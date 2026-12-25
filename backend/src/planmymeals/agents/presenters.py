@@ -68,7 +68,7 @@ def options_text(query: str, options: Sequence[FoodItem]) -> str:
     lines = [f'By "{query}" did you mean:']
     for i, f in enumerate(options, start=1):
         lines.append(f"  {i}. {f.name} ({f.serving}, {f.macros.calories:.0f} kcal)")
-    lines.append('Reply with a number, or say "skip".')
+    lines += ["", 'Reply with a number, or say "skip".']  # blank line: not part of the last option
     return "\n".join(lines)
 
 
@@ -111,12 +111,19 @@ def food_info_text(food: FoodItem, profile_flags: Sequence[str]) -> str:
         if food.allergens
         else " No common allergens listed."
     )
+    if not food.allergens_known:
+        allergens = " Allergens: unknown."
     lines = [
         f"{food.name} ({food.serving}): {m.calories:.0f} kcal | protein {m.protein_g:g} g | "
         f"carbs {m.carbs_g:g} g | fat {m.fat_g:g} g",
         f"Diet label: {food.diet.value}.{allergens}",
     ]
     lines += [f"Heads-up: {f}" for f in profile_flags]
+    lines.append(
+        f"Source: {food.source}."
+        if food.verified
+        else "Sample values, not verified; ingredients are not checked, so this cannot rule out an allergen."
+    )
     return "\n".join(lines)
 
 
@@ -161,7 +168,7 @@ def multi_day_plan_text(plans: Sequence[MealPlan]) -> str:
             foods = ", ".join(f"{it.servings:g} x {it.name}" for it in meal.items)
             out.append(f"  {str(meal.meal_type).title()} ({meal.totals.calories:.0f} kcal): {foods}")
         out.append("")
-    out.append("Every day is verified against your diet and allergies.")
+    out.append("Every day is filtered by your diet and listed allergens. Sample values: check ingredients yourself.")
     return "\n".join(out)
 
 

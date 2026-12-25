@@ -2,14 +2,13 @@
 
 from __future__ import annotations
 
-import asyncio
 import json
-import logging
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Iterator
+from contextlib import contextmanager
 from datetime import date as date_type
+from typing import Annotated
 
-import openai
-from fastapi import APIRouter, HTTPException, Query, Response, status
+from fastapi import APIRouter, Header, HTTPException, Query, Response, status
 from fastapi.responses import StreamingResponse
 
 from planmymeals.api.deps import ContainerDep, UserDep
@@ -17,36 +16,38 @@ from planmymeals.api.schemas import (
     ChatIn,
     ChatOut,
     Credentials,
+    FeedbackIn,
     FoodOut,
+    MealEditIn,
     MealLogIn,
     ProfileIn,
     TokenOut,
 )
-from planmymeals.container import Container
 from planmymeals.domain.models import FoodItem, Profile, ResolvedItem, Targets
 from planmymeals.domain.nutrition import compute_targets
 from planmymeals.models.chat import RenameIn, StreamChatIn
+from planmymeals.services.actions import ACTION_ID_PATTERN, ActionBusyError
 from planmymeals.services.auth import EmailTakenError, InvalidCredentialsError
+from planmymeals.services.chat_turns import ChatBusyError
 from planmymeals.services.planning import MAX_PLAN_DAYS
-from planmymeals.services.tracking import DaySummary
-from planmymeals.tools import MUTATING
+from planmymeals.services.tracking import DaySummary, IdempotencyConflictError, WriteFailedError
 
 router = APIRouter(prefix="/api/v1")
-log = logging.getLogger(__name__)
+IdempotencyKey = Annotated[str | None, Header(alias="Idempotency-Key", pattern=ACTION_ID_PATTERN)]
 
-# One answer at a time per chat: a double click or second tab would interleave and scramble the saved order.
-_BUSY: set[str] = set()
 
-# Offline-graph intents -> the agent tool that does the same job (drives dashboard refresh and follow-up links).
-_INTENT_TOOL = {
-    "profile_update": "update_profile",
-    "meal_plan": "make_meal_plan",
-    "log_meal": "log_meal",
-    "undo": "undo_last_log",
-    "progress": "get_progress",
-    "targets": "get_targets",
-    "forget": "forget",
-}
+@contextmanager
+def _action_errors() -> Iterator[None]:
+    try:
+        yield
+    except IdempotencyConflictError as exc:
+        raise HTTPException(422, str(exc)) from exc
+    except ChatBusyError as exc:
+        raise HTTPException(409, "This chat is still answering. Wait for it to finish, then ask again.") from exc
+    except ActionBusyError as exc:
+        raise HTTPException(409, "That request is still being processed. Retry in a moment.") from exc
+    except WriteFailedError as exc:
+        raise HTTPException(503, "Nothing was saved. It is safe to retry.") from exc
 
 
 # ---------------------------------------------------------------- auth
@@ -75,105 +76,56 @@ async def delete_account(user_id: UserDep, c: ContainerDep) -> Response:
 
 # ---------------------------------------------------------------- chat
 @router.post("/chat", response_model=ChatOut, tags=["chat"])
-async def chat(body: ChatIn, user_id: UserDep, c: ContainerDep) -> ChatOut:
+async def chat(body: ChatIn, user_id: UserDep, c: ContainerDep, idempotency_key: IdempotencyKey = None) -> ChatOut:
     if len(body.message) > c.settings.max_message_chars:
         raise HTTPException(
             413,
             f"Message too long (max {c.settings.max_message_chars} characters)",
         )
-    result = await c.chat.handle(user_id, body.message.strip())
+    with _action_errors():
+        result = await c.turns.handle(user_id, body.message.strip(), action_id=idempotency_key)
     return ChatOut(reply=result.reply, intent=result.intent, data=result.data)
-
-
-def _with_cards(m: dict) -> str:
-    """Earlier replies as the model should see them: the message plus the details that were shown as cards."""
-    cards = (m.get("meta") or {}).get("cards") or []
-    if m["role"] != "assistant" or not cards:
-        return m["content"]
-    return m["content"] + "\n\n[Details shown to the user as cards:\n" + "\n\n".join(cards) + "]"
 
 
 def _sse(event: dict) -> str:
     return f"data: {json.dumps(event)}\n\n"
 
 
-async def _events(c: Container, user_id: str, message: str, history: list[tuple[str, str]]) -> AsyncIterator[dict]:
-    """Agent events; the offline (no-model) graph answers in one piece."""
-    if hasattr(c.chat, "stream"):
-        async for ev in c.chat.stream(user_id, message, history):
-            yield ev
-        return
-    result = await c.chat.handle(user_id, message)
-    yield {"type": "token", "content": result.reply}
-    tool = _INTENT_TOOL.get(result.intent)  # report the same tool names the agent would, so the UI behaves alike
-    yield {"type": "final", "reply": result.reply, "intent": result.intent, "tools": [tool] if tool else []}
-
-
 @router.post("/chat/stream", tags=["chat"])
 async def chat_stream(body: StreamChatIn, user_id: UserDep, c: ContainerDep) -> StreamingResponse:
-    """Server-sent events: conversation, token, reset, replace, tool_start, tool_end, done."""
+    """Server-sent events: conversation, token, replace, card, clarify, tool_start, tool_end, done, error.
+
+    `action_id` names this send: repeat it to retry safely (nothing is saved twice)."""
     if len(body.message) > c.settings.max_message_chars:
         raise HTTPException(413, f"Message too long (max {c.settings.max_message_chars} characters)")
-    message = body.message.strip()
-    conv_id = body.conversation_id
-    history: list[tuple[str, str]] = []
-    if conv_id:
-        saved = await c.chat_store.messages(user_id, conv_id)
-        if saved is None:
-            raise HTTPException(status.HTTP_404_NOT_FOUND, "Conversation not found")
-        history = [(m["role"], _with_cards(m)) for m in saved if m["role"] in ("user", "assistant")]
-    else:
-        conv_id = await c.chat_store.create(user_id, message)
-    if conv_id in _BUSY:
-        raise HTTPException(
-            status.HTTP_409_CONFLICT, "This chat is still answering. Wait for it to finish, then ask again."
+    if body.conversation_id and await c.chat_store.info(user_id, body.conversation_id) is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Conversation not found")
+    with _action_errors():
+        turn = await c.turns.open(
+            user_id,
+            body.message.strip(),
+            conversation_id=body.conversation_id,
+            action_id=body.action_id,
+            clarification_id=body.clarification_id,
         )
-    _BUSY.add(conv_id)
-    cid: str = conv_id
 
     async def generate() -> AsyncIterator[str]:
-        text, tools, intent, cards, title = "", [], "chat", [], None
-        try:
-            await c.chat_store.add_message(user_id, cid, "user", message)
-            yield _sse({"type": "conversation", "id": cid})
-            async for ev in _events(c, user_id, message, history):
-                if ev["type"] == "final":
-                    text, tools, intent, title = ev["reply"], ev.get("tools", []), ev["intent"], ev.get("title")
-                    continue
-                if ev["type"] == "card":
-                    cards.append(ev["text"])
-                if ev["type"] == "token":
-                    text += ev["content"]
-                elif ev["type"] in ("reset", "replace"):
-                    text = ev.get("content", "")
-                yield _sse(ev)
-            if text.strip():
-                await c.chat_store.add_message(
-                    user_id, cid, "assistant", text, {"tools": tools, "intent": intent, "cards": cards}
-                )
-                if title and not history:  # a new chat: name it by what it did, not by "hi"
-                    await c.chat_store.rename(user_id, cid, title)
-            yield _sse({"type": "done", "intent": intent, "tools": tools, "changed": sorted(set(tools) & MUTATING)})
-        except asyncio.CancelledError:  # the client left: keep what was written so far
-            if text.strip():
-                await c.chat_store.add_message(user_id, cid, "assistant", text, {"partial": True})
-            raise
-        except openai.RateLimitError:  # the model provider is throttling us: say so instead of a vague error
-            log.warning("model provider rate limit reached")
-            yield _sse(
-                {"type": "error", "message": "The assistant is busy right now. Wait a few seconds and try again."}
-            )
-        except Exception:
-            log.exception("chat stream failed")
-            yield _sse({"type": "error", "message": "Something went wrong. Please try again."})
-        finally:
-            _BUSY.discard(cid)
+        async for event in turn.events:
+            yield _sse(event)
 
     return StreamingResponse(
         generate(),
         media_type="text/event-stream",
         headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
     )
+
+
+@router.post("/conversations/{conversation_id}/feedback", status_code=status.HTTP_204_NO_CONTENT, tags=["chat"])
+async def give_feedback(conversation_id: str, body: FeedbackIn, user_id: UserDep, c: ContainerDep) -> Response:
+    """Optional. Stores only the rating and a reason from a fixed list; deleted with the chat or the account."""
+    if not await c.chat_store.add_feedback(user_id, conversation_id, body.rating, body.reason):
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Conversation not found")
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
 
 
 @router.get("/conversations", tags=["chat"])
@@ -201,6 +153,7 @@ async def rename_conversation(conversation_id: str, body: RenameIn, user_id: Use
 async def delete_conversation(conversation_id: str, user_id: UserDep, c: ContainerDep) -> Response:
     if not await c.chat_store.delete(user_id, conversation_id):
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Conversation not found")
+    await c.purge_threads(user_id, [conversation_id], whole_user=False)
     return Response(status_code=status.HTTP_204_NO_CONTENT)
 
 
@@ -234,12 +187,39 @@ async def day_meals(user_id: UserDep, c: ContainerDep, day: date_type | None = N
 
 
 @router.post("/meals", response_model=DaySummary, status_code=status.HTTP_201_CREATED, tags=["meals"])
-async def log_meal(body: MealLogIn, user_id: UserDep, c: ContainerDep) -> DaySummary:
+async def log_meal(
+    body: MealLogIn, user_id: UserDep, c: ContainerDep, idempotency_key: IdempotencyKey = None
+) -> DaySummary:
+    """Send `Idempotency-Key` and repeat it on retry: the entry is created once."""
     food = c.catalog.get(body.food_id)
     if food is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Unknown food_id")
     day = body.day or c.tracking.clock().date()
-    await c.tracking.log(user_id, [ResolvedItem(food=food, servings=body.servings, meal_type=body.meal_type)], day)
+    item = ResolvedItem(food=food, servings=body.servings, meal_type=body.meal_type)
+
+    async def write(saved: list[dict] | None) -> dict:
+        if saved is None:
+            await c.tracking.log(user_id, [item], day)
+        summary = await c.tracking.day_summary(user_id, day, await c.profiles.targets(user_id))
+        return summary.model_dump(mode="json")
+
+    with _action_errors():
+        action = f"rest:{idempotency_key}" if idempotency_key else None
+        result = await c.actions.once(user_id, action, body.model_dump(mode="json"), write)
+    return DaySummary.model_validate(result)
+
+
+@router.patch("/meals/{log_id}", response_model=DaySummary, tags=["meals"])
+async def edit_meal(log_id: int, body: MealEditIn, user_id: UserDep, c: ContainerDep) -> DaySummary:
+    """Correct an entry. Macros are recomputed from the catalogue."""
+    food = None
+    if body.food_id and (food := c.catalog.get(body.food_id)) is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Unknown food_id")
+    with _action_errors():
+        entry = await c.tracking.update(user_id, log_id, servings=body.servings, food=food, meal_type=body.meal_type)
+    if entry is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Log entry not found")
+    day = await c.tracking.entry_day(user_id, log_id)
     return await c.tracking.day_summary(user_id, day, await c.profiles.targets(user_id))
 
 

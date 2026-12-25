@@ -6,10 +6,10 @@ import "./globals.css";
 
 export const metadata: Metadata = {
   title: { default: "PlanMyMeals", template: "%s · PlanMyMeals" },
-  description: "AI nutrition assistant with verified, allergy-safe meal plans and effortless food tracking.",
+  description: "Meal plans filtered by your diet and listed allergens, and food logging by chat. Sample data, not medical advice.",
   openGraph: {
     title: "PlanMyMeals",
-    description: "Verified, allergy-safe meal plans and food tracking from a single chat.",
+    description: "Meal plans and food tracking from a single chat. Sample data, not medical advice.",
     type: "website",
   },
   appleWebApp: { capable: true, title: "PlanMyMeals", statusBarStyle: "default" },

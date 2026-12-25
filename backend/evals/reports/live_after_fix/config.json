@@ -1,0 +1,29 @@
+{
+  "run_id": "20261224T103312Z-live-59ad65",
+  "mode": "live",
+  "meaning": "Live mode calls a real model. Cases answered by the offline fallback are not counted as model successes.",
+  "scenario_provenance": "synthetic (agent-authored)",
+  "model": "openai/gpt-oss-120b",
+  "started_at": "2026-12-24T10:33:12+00:00",
+  "git_revision": "f9f1cd94b4c9ad0440db7cf5ad1aaed7523861ec",
+  "git_dirty": true,
+  "source_path": "~\\OneDrive - RESEARCHWIRE\\PlanMyMeals\\PlanMyMeals\\backend\\src\\planmymeals",
+  "source_sha256": "f2a2c3e6e5c72331ef78ffb030b3dcb8a8e3b206afbe27f4854474de7528f21d",
+  "scenarios_sha256": "40e3ac118ebd196e02adf3f7c8017c26bb7ba87ab1820d38db5ae403bbf7edd4",
+  "seed": "none (no randomness in offline/fixture; live uses provider sampling, temperature 0.2)",
+  "repeat": 1,
+  "fixed_clock": "2026-01-15T13:00:00",
+  "python": "3.12.10",
+  "platform": "Windows-11-10.0.26300-SP0",
+  "cpu_count": 12,
+  "packages": {
+    "fastapi": "0.168.4",
+    "langgraph": "1.3.6",
+    "langchain-core": "1.9.6",
+    "sqlalchemy": "2.1.10",
+    "mcp": "2.4.1",
+    "rapidfuzz": "4.0.1",
+    "uvicorn": "0.58.0"
+  },
+  "finished_at": "2026-12-24T10:35:51+00:00"
+}

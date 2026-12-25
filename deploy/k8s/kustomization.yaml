@@ -10,3 +10,10 @@ resources:
   - frontend.yaml
   - ingress.yaml
   - networkpolicy.yaml
+
+# Never deploy ":latest": pin an immutable version (or digest) so a rollback is `kubectl rollout undo` or a one-line revert.
+images:
+  - name: ghcr.io/yashsinghal2004/planmymeals-backend
+    newTag: "2.1.0"
+  - name: ghcr.io/yashsinghal2004/planmymeals-frontend
+    newTag: "2.1.0"

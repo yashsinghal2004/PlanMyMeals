@@ -5,15 +5,17 @@ from __future__ import annotations
 
 import logging
 import math
-from collections import Counter
+from collections import Counter, OrderedDict
 from collections.abc import Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import Protocol
 
+import numpy as np
 from rapidfuzz import fuzz
 
 from planmymeals.data.catalog import FoodCatalog
 from planmymeals.domain.models import FoodItem
+from planmymeals.mlops.confidence import ConfidenceModel
 from planmymeals.retrieval.text import canonical, tokenize
 
 log = logging.getLogger(__name__)
@@ -35,6 +37,7 @@ class SearchHit:
     fuzzy: float  # best fuzzy match of the query against any name/alias, 0-100
     coverage: float = 0.0  # share of query tokens present in the best-matching name/alias
     strict: float = 0.0  # whole-string similarity (typo evidence), 0-100
+    confidence: float | None = None  # calibrated P(this is the intended food); None if no model is loaded
 
 
 class BM25:
@@ -64,11 +67,11 @@ class BM25:
         return out
 
 
-def _cosine(a: Sequence[float], b: Sequence[float]) -> float:
-    dot = sum(x * y for x, y in zip(a, b, strict=True))
-    na = math.sqrt(sum(x * x for x in a))
-    nb = math.sqrt(sum(y * y for y in b))
-    return dot / (na * nb) if na and nb else 0.0
+def _cosine_matrix(query: Sequence[float], matrix: np.ndarray) -> np.ndarray:
+    """Cosine similarity of one query vector against every row (vectorised; rows pre-normalised at build time)."""
+    q = np.asarray(query, dtype=np.float32)
+    norm = np.linalg.norm(q)
+    return matrix @ (q / norm) if norm else np.zeros(len(matrix), dtype=np.float32)
 
 
 def _rank(scores: Sequence[float]) -> dict[int, int]:
@@ -77,21 +80,36 @@ def _rank(scores: Sequence[float]) -> dict[int, int]:
 
 
 class HybridRetriever:
-    def __init__(self, catalog: FoodCatalog, embedder: Embedder | None = None) -> None:
+    def __init__(
+        self,
+        catalog: FoodCatalog,
+        embedder: Embedder | None = None,
+        confidence_model: ConfidenceModel | None = None,
+        query_cache_size: int = 512,
+    ) -> None:
         self.catalog = catalog
         self.embedder = embedder
+        self.confidence_model = confidence_model
+        # Query embeddings are a pure function of (model, text): safe to cache. Nothing user-specific is cached.
+        self._qcache: OrderedDict[str, list[float]] = OrderedDict()
+        self._qcache_size = query_cache_size
+        self.query_vectors: list[list[float]] = []  # bounded in-memory sample for embedding-drift (never persisted)
         self._foods = catalog.all()
         self._canon_names = [[canonical(n) for n in f.names] for f in self._foods]
         self._name_tokens = [[set(tokenize(n)) for n in f.names] for f in self._foods]
         self._bm25 = BM25([tokenize(" ".join(f.names)) for f in self._foods])
-        self._vectors: list[list[float]] | None = None
+        self._vectors: np.ndarray | None = None
 
     async def build(self) -> None:
         """Pre-compute dense vectors. Failure degrades gracefully to lexical-only search."""
         if not self.embedder:
             return
         try:
-            self._vectors = await self.embedder.embed([f"{f.name}; {', '.join(f.aliases)}" for f in self._foods])
+            raw = np.asarray(
+                await self.embedder.embed([f"{f.name}; {', '.join(f.aliases)}" for f in self._foods]), dtype=np.float32
+            )
+            norms = np.linalg.norm(raw, axis=1, keepdims=True)
+            self._vectors = raw / np.where(norms == 0, 1, norms)  # unit rows: cosine == dot product
             log.info("dense index built", extra={"foods": len(self._foods)})
         except Exception:  # noqa: BLE001 - any provider failure must not break startup
             log.warning("embedding index unavailable; using lexical search only", exc_info=True)
@@ -128,12 +146,11 @@ class HybridRetriever:
         fuzzy_for_rank = fuzzy if use_fuzzy else [0.0] * len(self._foods)
 
         rankings = [_rank(bm25), _rank([s if s >= 60 else 0 for s in fuzzy_for_rank])]
-        if use_dense and self.embedder and self._vectors:
+        if use_dense and self.embedder and self._vectors is not None:
             try:
                 # Asymmetric models (e.g. Snowflake Arctic) need a query-side prefix; fall back to embed() otherwise.
-                embed_query = getattr(self.embedder, "embed_query", None)
-                qv = await embed_query(query) if embed_query else (await self.embedder.embed([query]))[0]
-                rankings.append(_rank([_cosine(qv, v) for v in self._vectors]))
+                qv = await self._embed_query(query)
+                rankings.append(_rank(_cosine_matrix(qv, self._vectors).tolist()))
             except Exception:  # noqa: BLE001
                 log.warning("query embedding failed; skipping dense signal", exc_info=True)
 
@@ -154,7 +171,25 @@ class HybridRetriever:
         ]
         # Fused score first; fuzzy quality breaks ties so an exact alias outranks partial overlaps.
         hits.sort(key=lambda h: (h.score, h.fuzzy), reverse=True)
-        return hits[:k]
+        hits = hits[:k]
+        if self.confidence_model and hits:
+            hits = [replace(h, confidence=c) for h, c in zip(hits, self.confidence_model.score_hits(hits), strict=True)]
+        return hits
+
+    async def _embed_query(self, query: str) -> list[float]:
+        key = canonical(query)
+        if key in self._qcache:
+            self._qcache.move_to_end(key)
+            return self._qcache[key]
+        assert self.embedder is not None
+        embed_query = getattr(self.embedder, "embed_query", None)
+        qv = await embed_query(query) if embed_query else (await self.embedder.embed([query]))[0]
+        self._qcache[key] = qv
+        if len(self._qcache) > self._qcache_size:
+            self._qcache.popitem(last=False)
+        self.query_vectors.append(qv)
+        del self.query_vectors[:-500]
+        return qv
 
 
 @dataclass(frozen=True)

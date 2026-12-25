@@ -48,7 +48,11 @@ describe("ChatWindow", () => {
     expect(screen.getByText("I had 2 rotis")).toBeInTheDocument();
     expect(await screen.findByRole("link", { name: /today's progress/i })).toHaveAttribute("href", "/dashboard");
     expect(spy.mock.calls[0]?.[0]).toBe("/api/v1/chat/stream");
-    expect(JSON.parse(String(spy.mock.calls[0]?.[1]?.body))).toEqual({ message: "I had 2 rotis", conversation_id: null });
+    expect(JSON.parse(String(spy.mock.calls[0]?.[1]?.body))).toEqual({
+      message: "I had 2 rotis",
+      conversation_id: null,
+      action_id: expect.any(String),
+    });
   });
 
   it("replaces streamed text when the server sends the verified reply", async () => {

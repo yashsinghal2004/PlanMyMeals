@@ -1,0 +1,52 @@
+name: Agent live evaluation (manual, paid)
+
+# Never runs on push or PR. Needs the repository secret EVAL_LLM_API_KEY and an explicit model-call budget.
+on:
+  workflow_dispatch:
+    inputs:
+      model:
+        description: Tool-calling model name
+        required: true
+      base_url:
+        description: OpenAI-compatible base URL (blank = the provider default)
+        required: false
+      max_model_calls:
+        description: Hard cap on model calls for this run
+        required: true
+        default: "200"
+      repeat:
+        description: Runs per case
+        required: true
+        default: "1"
+
+permissions:
+  contents: read
+
+jobs:
+  live:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install -e ".[dev]"
+      - name: Run synthetic scenarios against the real model
+        env:
+          PMM_LLM_PROVIDER: openai
+          LLM_API_KEY: ${{ secrets.EVAL_LLM_API_KEY }}
+          PMM_LLM_MODEL: ${{ inputs.model }}
+          PMM_LLM_BASE_URL: ${{ inputs.base_url }}
+          MAX_CALLS: ${{ inputs.max_model_calls }}
+          REPEAT: ${{ inputs.repeat }}
+        run: >-
+          python -m evals.agent --mode live --allow-external-model
+          --max-model-calls "$MAX_CALLS" --repeat "$REPEAT" --out agent-runs/live
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: agent-live-run
+          path: backend/agent-runs/

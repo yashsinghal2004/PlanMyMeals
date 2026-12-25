@@ -1,12 +1,13 @@
 from __future__ import annotations
 
+import asyncio
 import logging
 from collections.abc import AsyncIterator
 from contextlib import AsyncExitStack, asynccontextmanager
 from datetime import datetime, timezone
 from typing import Any
 
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI, HTTPException, Request, Response
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from sqlalchemy import text
@@ -23,6 +24,16 @@ from planmymeals.llm.base import LLMClient
 log = logging.getLogger(__name__)
 
 
+async def _drift_loop(container: Container, interval_s: float) -> None:
+    """Periodically persist monitoring events and refresh the drift gauges. Never lets an error escape."""
+    while True:
+        await asyncio.sleep(interval_s)
+        try:
+            await container.monitor.report()
+        except Exception:  # noqa: BLE001
+            log.warning("drift evaluation failed", exc_info=True)
+
+
 def create_app(settings: Settings | None = None, llm: LLMClient | None = None, chat_model: Any = None) -> FastAPI:
     settings = settings or get_settings()
     configure_logging(settings.log_level, settings.log_json)
@@ -33,11 +44,16 @@ def create_app(settings: Settings | None = None, llm: LLMClient | None = None, c
         async with AsyncExitStack() as stack:
             container = await build_container(settings, stack, llm, chat_model)
             app.state.container = container
+            drift_task = asyncio.create_task(_drift_loop(container, settings.drift_interval_s))
             log.info(
                 "started",
                 extra={"llm": container.llm.name, "foods": len(container.catalog), "env": settings.env},
             )
-            yield
+            try:
+                yield
+            finally:
+                drift_task.cancel()
+                await container.monitor.flush()  # persist buffered quality signals on graceful shutdown
 
     app = FastAPI(
         title="PlanMyMeals API",
@@ -49,8 +65,8 @@ def create_app(settings: Settings | None = None, llm: LLMClient | None = None, c
         CORSMiddleware,
         allow_origins=settings.cors_origins,
         allow_credentials=False,  # bearer tokens, not cookies
-        allow_methods=["GET", "POST", "PUT", "DELETE"],
-        allow_headers=["Authorization", "Content-Type", "X-Request-ID"],
+        allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE"],
+        allow_headers=["Authorization", "Content-Type", "X-Request-ID", "Idempotency-Key"],
     )
     app.add_middleware(RequestContextMiddleware, general_limit=settings.rate_limit_per_minute)
 
@@ -71,6 +87,14 @@ def create_app(settings: Settings | None = None, llm: LLMClient | None = None, c
         except Exception as exc:  # noqa: BLE001
             raise HTTPException(503, "database unavailable") from exc
         return JSONResponse({"status": "ready", "llm": container.llm.name, "foods": len(container.catalog)})
+
+    @app.get("/metrics", include_in_schema=False)
+    async def prometheus_metrics(request: Request) -> Response:
+        """Prometheus scrape endpoint: protect with PMM_METRICS_TOKEN and the NetworkPolicy, never expose publicly."""
+        if settings.metrics_token and request.headers.get("authorization") != f"Bearer {settings.metrics_token}":
+            raise HTTPException(401, "metrics token required")
+        container: Container = app.state.container
+        return Response(container.metrics.render(), media_type="text/plain; version=0.0.4; charset=utf-8")
 
     configure_telemetry(settings, app)  # no-op unless OTEL_EXPORTER_OTLP_ENDPOINT is set
     app.include_router(v1_router)

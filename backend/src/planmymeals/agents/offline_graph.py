@@ -1,10 +1,9 @@
 """LangGraph workflow.
 
-guard -> (pending clarification? resolve_choice) -> analyze -> apply_profile -> route
-      -> {profile | plan | log | progress | help | smalltalk} -> finalize
+guard -> analyze -> apply_profile -> route -> {profile | plan | log | progress | help | smalltalk} -> finalize
 
-State is checkpointed per user (thread_id = user_id) in SQLite, so clarification questions and
-short-term conversation history survive restarts; durable domain data lives in the SQL database.
+State is checkpointed per chat in SQLite, so short-term conversation history survives restarts; durable domain data,
+including unanswered clarification questions (answered by services.chat_turns), lives in the SQL database.
 """
 
 from __future__ import annotations
@@ -21,10 +20,12 @@ from langgraph.checkpoint.base import BaseCheckpointSaver
 from langgraph.graph import END, StateGraph
 
 from planmymeals.agents import presenters as view
+from planmymeals.agents.choices import parse_choice
+from planmymeals.agents.corrections import apply_correction, parse_correction
 from planmymeals.agents.followup import next_context, resolve_followup
 from planmymeals.data.catalog import FoodCatalog
 from planmymeals.domain import knowledge
-from planmymeals.domain.models import Allergen, Diet, FoodItem, Macros, MealItemIn, MealType, ResolvedItem
+from planmymeals.domain.models import Allergen, Diet, FoodItem, Macros, MealItemIn
 from planmymeals.domain.nutrition import compute_targets
 from planmymeals.domain.recommend import suggest_foods
 from planmymeals.domain.safety import (
@@ -41,9 +42,10 @@ from planmymeals.retrieval.hybrid import HybridRetriever, resolve
 from planmymeals.services.memory import CONDITION, DISLIKE, MemoryService, normalize_dislike
 from planmymeals.services.planning import MAX_PLAN_DAYS, PlanningService
 from planmymeals.services.profile import ProfileService
-from planmymeals.services.tracking import TrackingService, to_servings
+from planmymeals.services.tracking import TrackingService
 
 log = logging.getLogger(__name__)
+__all__ = ["ChatOrchestrator", "ChatResult", "parse_choice"]
 HISTORY_LIMIT = 20
 
 
@@ -55,7 +57,6 @@ class ChatState(TypedDict, total=False):
     user_id: str
     message: str
     history: Annotated[list[str], _append_trim]  # persists across turns
-    pending: dict | None  # persists: an unanswered clarification question
     context: dict | None  # persists: what we were just talking about, so follow-ups ("what about dinner?") resolve
     # --- per-turn fields (reset by the caller on every invocation) ---
     effective: str  # the message after follow-up resolution ("what about tofu?" -> "how many calories in tofu?")
@@ -109,31 +110,12 @@ def _diet_verdict(message: str, food: FoodItem) -> str | None:
         return f"{food.name}: {'yes, it is vegetarian.' if ok else 'no, it is not vegetarian.'}"
     for word, allergen in _FREE_FROM.items():
         if re.search(rf"\b{word}[- ]free\b", text):
-            ok = allergen not in food.allergens
-            return f"{food.name}: {'yes, it has no ' + word if ok else 'no, it contains ' + word}."
-    return None
-
-
-_ORDINALS = {"first": 1, "1st": 1, "one": 1, "second": 2, "2nd": 2, "two": 2, "third": 3, "3rd": 3, "three": 3}
-_SKIP = {"skip", "none", "neither", "cancel", "no", "nope", "none of these", "nevermind", "never mind"}
-
-
-def parse_choice(message: str, options: list[Any]) -> int | None:
-    """Return the 0-based chosen option, -1 for "skip", or None if the message isn't an answer."""
-    text = message.strip().lower().rstrip(".!")
-    if text in _SKIP:
-        return -1
-    if m := re.fullmatch(r"(?:option\s*|number\s*|#)?(\d)[.)]?", text):
-        n = int(m.group(1))
-        return n - 1 if 1 <= n <= len(options) else None
-    if text in _ORDINALS:
-        n = _ORDINALS[text]
-        return n - 1 if n <= len(options) else None
-    words = set(re.findall(r"[a-z]+", text))
-    if words:
-        matches = [i for i, f in enumerate(options) if words <= set(re.findall(r"[a-z]+", f.name.lower()))]
-        if len(matches) == 1:
-            return matches[0]
+            if allergen in food.allergens:
+                return f"{food.name}: no, it contains {word}."
+            return (
+                f"{food.name}: I can't confirm that. The catalogue lists no {word} for it, but its ingredients are "
+                "not verified; check the label or recipe."
+            )
     return None
 
 
@@ -157,7 +139,7 @@ class ChatOrchestrator:
         self.graph = self._build(checkpointer)
 
     # ------------------------------------------------------------------ public API
-    async def handle(self, user_id: str, message: str) -> ChatResult:
+    async def handle(self, user_id: str, message: str, *, thread_id: str | None = None) -> ChatResult:
         fresh: ChatState = {
             "user_id": user_id,
             "message": message,
@@ -170,7 +152,8 @@ class ChatOrchestrator:
             "data": None,
         }
         async with self._locks[user_id]:  # one in-flight turn per user keeps state consistent
-            out = await self.graph.ainvoke(fresh, config={"configurable": {"thread_id": user_id}})
+            config = {"configurable": {"thread_id": thread_id or user_id}}
+            out = await self.graph.ainvoke(fresh, config=config)
         return ChatResult(out.get("reply", ""), out.get("intent", ""), out.get("data"))
 
     # ------------------------------------------------------------------ graph wiring
@@ -178,7 +161,6 @@ class ChatOrchestrator:
         g = StateGraph(ChatState)
         for name, fn in {
             "guard": self.n_guard,
-            "resolve_choice": self.n_resolve_choice,
             "analyze": self.n_analyze,
             "apply_profile": self.n_apply_profile,
             "profile": self.n_profile,
@@ -203,11 +185,6 @@ class ChatOrchestrator:
         g.set_entry_point("guard")
         g.add_conditional_edges(
             "guard",
-            lambda s: "finalize" if s.get("reply") else ("resolve_choice" if s.get("pending") else "analyze"),
-            {"finalize": "finalize", "resolve_choice": "resolve_choice", "analyze": "analyze"},
-        )
-        g.add_conditional_edges(
-            "resolve_choice",
             lambda s: "finalize" if s.get("reply") else "analyze",
             {"finalize": "finalize", "analyze": "analyze"},
         )
@@ -255,43 +232,11 @@ class ChatOrchestrator:
         alert = screen_message(state["message"])
         if alert:
             log.warning("safety alert", extra={"kind": alert.kind})
-            return {"reply": alert.reply, "intent": f"safety:{alert.kind}", "pending": None}
+            return {"reply": alert.reply, "intent": f"safety:{alert.kind}"}
+        fix = parse_correction(state["message"])
+        if fix and (done := await apply_correction(self.tracking, state["user_id"], fix)):
+            return {"reply": done, "intent": "correction"}
         return {}
-
-    async def n_resolve_choice(self, state: ChatState) -> dict:
-        pending = state["pending"] or {}
-        queue = pending.get("queue", [])
-        if not queue:
-            return {"pending": None}
-        current = queue[0]
-        options = [f for i in current["option_ids"] if (f := self.catalog.get(i)) is not None]
-        choice = parse_choice(state["message"], options)
-        if choice is None:  # not an answer: drop the question and treat it as a fresh request
-            return {"pending": None}
-
-        resolved = list(pending.get("resolved", []))
-        if choice >= 0:
-            servings = to_servings(options[choice], current.get("quantity"), current.get("unit"), current["query"])
-            resolved.append(
-                {
-                    "food_id": options[choice].id,
-                    "servings": round(servings if current.get("quantity") else current["servings"], 2),
-                    "meal_type": current["meal_type"],
-                }
-            )
-        queue = queue[1:]
-        if queue:
-            nxt = queue[0]
-            opts = [self.catalog.get(i) for i in nxt["option_ids"]]
-            return {
-                "pending": {**pending, "queue": queue, "resolved": resolved},
-                "reply": view.options_text(nxt["query"], [o for o in opts if o]),
-                "intent": "clarify",
-            }
-        reply, data = await self._commit_log(
-            state["user_id"], resolved, pending.get("not_found", []), pending.get("day_offset", 0)
-        )
-        return {"pending": None, "reply": reply, "intent": Intent.LOG_MEAL.value, "data": data}
 
     async def n_analyze(self, state: ChatState) -> dict:
         effective, more = resolve_followup(state["message"], state.get("context"))
@@ -371,29 +316,24 @@ class ChatOrchestrator:
         res = await self.tracking.resolve(items)
         offset = 1 if analysis.period == Period.YESTERDAY else 0
 
-        resolved = [{"food_id": r.food.id, "servings": r.servings, "meal_type": str(r.meal_type)} for r in res.resolved]
-        if res.ambiguous:
-            queue = [
-                {
-                    "query": a.query,
-                    "option_ids": [o.id for o in a.options],
-                    "servings": a.servings,
-                    "quantity": a.quantity,
-                    "unit": a.unit,
-                    "meal_type": str(a.meal_type),
-                }
-                for a in res.ambiguous
-            ]
-            first = res.ambiguous[0]
-            return {
-                "pending": {"queue": queue, "resolved": resolved, "not_found": res.not_found, "day_offset": offset},
-                "reply": view.options_text(first.query, first.options),
-                "intent": "clarify",
-            }
-        reply, data = await self._commit_log(state["user_id"], resolved, res.not_found, offset)
+        uid = state["user_id"]
+        day = self.tracking.clock().date() - timedelta(days=offset)
+        if res.resolved:  # clear items are saved now, whatever happens to the question about the others
+            await self.tracking.log(uid, res.resolved, day)
+        data: dict | None = None
+        parts: list[str] = []
+        if res.resolved or res.not_found:
+            summary = await self.tracking.day_summary(uid, day, await self.profiles.targets(uid))
+            data = {"summary": summary.model_dump(mode="json")}
+            parts.append(view.logged_text(res.resolved, res.not_found, summary, "Yesterday" if offset else "Today"))
         if water:
-            reply += "\n\nWater has no calories, so I didn't log it."
-        return {"reply": reply, "data": data}
+            parts.append("Water has no calories, so I didn't log it.")
+        if res.ambiguous:
+            await self.tracking.ask(uid, res.ambiguous, day)
+            first = res.ambiguous[0]
+            parts.append(view.options_text(first.query, first.options))
+            return {"reply": "\n\n".join(parts), "intent": "clarify", "data": data}
+        return {"reply": "\n\n".join(parts) or "Okay, I didn't log anything.", "data": data}
 
     async def n_progress(self, state: ChatState) -> dict:
         analysis = TurnAnalysis.model_validate(state["analysis"])
@@ -522,12 +462,9 @@ class ChatOrchestrator:
         return {"reply": text, "data": {"suggestions": [f.id for f in foods]}}
 
     async def n_undo(self, state: ChatState) -> dict:
-        user_id = state["user_id"]
-        day = await self.tracking.day_summary(user_id, self.tracking.clock().date(), None)
-        if not day.entries:
+        last, _ = await self.tracking.undo_last(state["user_id"])  # only ever the user's own latest entry from today
+        if last is None:
             return {"reply": "There's nothing logged today to undo."}
-        last = max(day.entries, key=lambda e: e.id)  # only ever the user's own latest entry from today
-        await self.tracking.delete(user_id, last.id)
         return {
             "reply": f"Removed {last.servings:g} x {last.food_name} ({last.macros.calories:.0f} kcal) from today's log."
         }
@@ -638,24 +575,6 @@ class ChatOrchestrator:
     @staticmethod
     def _with_notes(text: str, notes: list[str]) -> str:
         return text + ("\n\n" + "\n".join(f"Note: {n}" for n in notes) if notes else "")
-
-    async def _commit_log(
-        self, user_id: str, resolved: list[dict], not_found: list[str], day_offset: int = 0
-    ) -> tuple[str, dict | None]:
-        items = []
-        for r in resolved:
-            food = self.catalog.get(r["food_id"])
-            if food:
-                items.append(ResolvedItem(food=food, servings=r["servings"], meal_type=MealType(r["meal_type"])))
-        day = self.tracking.clock().date() - timedelta(days=day_offset)
-        if items:
-            await self.tracking.log(user_id, items, day)
-        targets = await self.profiles.targets(user_id)
-        summary = await self.tracking.day_summary(user_id, day, targets)
-        if not items and not not_found:
-            return "Okay, I didn't log anything.", None
-        label = "Yesterday" if day_offset else "Today"
-        return view.logged_text(items, not_found, summary, label), {"summary": summary.model_dump(mode="json")}
 
     @staticmethod
     def _msg(state: ChatState) -> str:

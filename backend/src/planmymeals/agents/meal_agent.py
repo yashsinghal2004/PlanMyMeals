@@ -15,6 +15,7 @@ from __future__ import annotations
 import asyncio
 import json
 import logging
+import time
 from collections.abc import AsyncIterator, Sequence
 from datetime import date
 from typing import Annotated, Any, TypedDict
@@ -24,13 +25,15 @@ from langchain_core.messages import AIMessage, AnyMessage, HumanMessage, SystemM
 from langchain_core.runnables import RunnableConfig
 from langgraph.graph import END, StateGraph
 from langgraph.graph.message import add_messages
+from opentelemetry import trace
 
 from planmymeals.agents.offline_graph import ChatOrchestrator, ChatResult
 from planmymeals.core import guardrails
 from planmymeals.core.context import build_snapshot
 from planmymeals.core.history import fit_history
+from planmymeals.core.metrics import Metrics
 from planmymeals.core.prompts import SYSTEM_PROMPT
-from planmymeals.core.scope import ACTIVE_DEPS, ACTIVE_USER, AgentDeps
+from planmymeals.core.scope import ACTIVE_ACTION, ACTIVE_DEPS, ACTIVE_USER, AgentDeps
 from planmymeals.tools import ALL_TOOLS, TITLE_BY_TOOL, TOOL_LABELS, TOOLS_BY_NAME
 
 log = logging.getLogger(__name__)
@@ -81,8 +84,11 @@ def _display(tool_content: str) -> guardrails.ToolDisplay | None:
 class MealAgent:
     """Same public surface as ChatOrchestrator (`handle`) plus `stream` for SSE."""
 
-    def __init__(self, model: BaseChatModel, deps: AgentDeps, name: str = "agent") -> None:
+    def __init__(
+        self, model: BaseChatModel, deps: AgentDeps, name: str = "agent", metrics: Metrics | None = None
+    ) -> None:
         self.model = model
+        self.metrics = metrics
         self.deps = deps
         self.name = name
         self._with_tools = model.bind_tools(ALL_TOOLS)
@@ -114,13 +120,30 @@ class MealAgent:
             messages = [SystemMessage(content=prompt), *messages]
         results = sum(1 for m in messages if isinstance(m, ToolMessage))
         llm = self._with_tools if results < MAX_TOOL_RESULTS else self.model  # research is capped: force an answer
-        response = await llm.ainvoke(messages, config)  # config passed so streaming callbacks propagate on py<3.11
+        started = time.perf_counter()
+        with trace.get_tracer("planmymeals").start_as_current_span("pmm.model") as span:
+            span.set_attribute("pmm.model", self.name)
+            try:
+                response = await llm.ainvoke(messages, config)  # config passed so callbacks propagate on py<3.11
+            except Exception:
+                if self.metrics:
+                    self.metrics.llm_calls.labels("agent", "error").inc()
+                raise
+        if self.metrics:
+            self.metrics.llm_calls.labels("agent", "ok").inc()
+            self.metrics.llm_latency.labels("agent").observe(time.perf_counter() - started)
+            usage = getattr(response, "usage_metadata", None) or {}
+            for kind in ("input_tokens", "output_tokens"):
+                if usage.get(kind):
+                    self.metrics.llm_tokens.labels("agent", kind.split("_")[0]).inc(usage[kind])
         return {"messages": [response]}
 
     async def _execute_tools(self, state: AgentState, config: RunnableConfig) -> dict[str, Any]:
         last = state["messages"][-1]
         if not isinstance(last, AIMessage) or not last.tool_calls:
             return {}
+
+        warnings: list[str] = []  # shown with the reply: a tool that raised emits no card of its own
 
         async def run(call: Any) -> ToolMessage:
             name, call_id = call["name"], call["id"]
@@ -131,18 +154,30 @@ class MealAgent:
                     tool_call_id=call_id,
                     name=name,
                 )
+            scope = ACTIVE_ACTION.get()
+            written = len(scope.writes) if scope else 0
             try:
                 out = await tool.ainvoke(call["args"], config)
             except Exception as exc:  # noqa: BLE001 - a tool failure is data for the model, never a crash
-                log.warning("tool failed", extra={"tool": name, "error": repr(exc)})
-                out = json.dumps(
-                    {"ok": False, "show": False, "display": "That didn't work. Check the details and try again."}
-                )
+                log.warning("tool failed", extra={"tool": name, "error": type(exc).__name__})
+                self._count_tool(name, "error")
+                if scope and len(scope.writes) > written:  # it saved, then failed: saying "try again" would duplicate
+                    text = "Saved, but I couldn't show the summary. Don't send it again; check Today's log."
+                    warnings.append(text)
+                    out = json.dumps({"ok": True, "display": text, "show": True, "changed": ["log"]})
+                else:
+                    text = "That didn't work and nothing was saved. Check the details and try again."
+                    out = json.dumps({"ok": False, "show": False, "display": text})
+            else:
+                self._count_tool(name, "ok")
+                if scope and (_tool_result(str(out)) or {}).get("changed"):
+                    scope.profile_changed = scope.profile_changed or name not in ("log_meal", "undo_last_log")
             # name= is required: the verifier and the UI look tool results up by tool name
             return ToolMessage(content=str(out), tool_call_id=call_id, name=name)
 
         # Sequential on purpose: tools share one DB session factory and order matters (update_profile before plan)
-        return {"messages": [await run(c) for c in last.tool_calls]}
+        results = [await run(c) for c in last.tool_calls]
+        return {"messages": results, "notes": [*state.get("notes", []), *warnings]}
 
     @staticmethod
     def _should_continue(state: AgentState) -> str:
@@ -166,10 +201,26 @@ class MealAgent:
         displays = [d for t in tool_texts if (d := _display(t))]
         sources = [*tool_texts, *[h for h in humans if isinstance(h, str)], *state.get("trusted", [])]
         repairs = state.get("repairs", 0)
-        verdict = guardrails.judge_reply(
-            _text(last.content), sources, displays, list(state.get("notes", [])), can_repair=repairs < MAX_REPAIRS
+        scope = ACTIVE_ACTION.get()
+        saved = bool(scope and (scope.writes or scope.profile_changed)) or any(
+            (_tool_result(t) or {}).get("changed") for t in tool_texts
         )
+        span = trace.get_tracer("planmymeals").start_span("pmm.verify")
+        verdict = guardrails.judge_reply(
+            _text(last.content),
+            sources,
+            displays,
+            list(state.get("notes", [])),
+            can_repair=repairs < MAX_REPAIRS,
+            saved=saved,
+        )
+        span.set_attribute("pmm.verify.rejected", bool(verdict.bad or verdict.false_claim))
+        span.end()
+        if verdict.false_claim and self.metrics:
+            self.metrics.guardrail_events.labels("false_save_claim").inc()
         if verdict.bad:
+            if self.metrics:
+                self.metrics.guardrail_events.labels("unverified_figures").inc()
             log.warning(
                 "unverified figures %s (%s)", verdict.bad, "retrying once" if verdict.repair else "fallback shown"
             )
@@ -182,6 +233,10 @@ class MealAgent:
             "figures_unverified": verdict.bad,
             "repair_pending": False,
         }
+
+    def _count_tool(self, tool: str, outcome: str) -> None:
+        if self.metrics:
+            self.metrics.tool_calls.labels(tool, outcome).inc()
 
     # ------------------------------------------------------------------ public API
     def _lock(self, user_id: str) -> asyncio.Lock:

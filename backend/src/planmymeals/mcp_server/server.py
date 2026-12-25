@@ -12,7 +12,7 @@ from __future__ import annotations
 import hashlib
 import logging
 import time
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Awaitable, Callable
 from contextlib import asynccontextmanager
 from datetime import date, timedelta
 from typing import Annotated
@@ -64,16 +64,22 @@ from planmymeals.mcp_server.models import (
     PlanResult,
     ProfileResult,
 )
+from planmymeals.services.actions import ACTION_ID_PATTERN, ActionBusyError
 from planmymeals.services.planning import MAX_PLAN_DAYS
-from planmymeals.services.tracking import DaySummary
+from planmymeals.services.tracking import DaySummary, IdempotencyConflictError, WriteFailedError
 
 log = logging.getLogger("planmymeals.mcp")
 
 DELETE_PHRASE = "DELETE MY DATA"
 MAX_BACKFILL_DAYS = 365
 
+RequestId = Annotated[
+    str | None,
+    Field(pattern=ACTION_ID_PATTERN, description="Your id for this user request; reuse it only to retry it"),
+]
+
 INSTRUCTIONS = f"""\
-PlanMyMeals: verified nutrition targets, meal plans and food logging for ONE signed-in user.
+PlanMyMeals: computed nutrition targets, meal plans and food logging for ONE signed-in user.
 
 Routing policy:
 - Never estimate calories/macros yourself. Use get_nutrition_targets, search_foods, log_meal and generate_meal_plan; \
@@ -195,6 +201,19 @@ class PlanMyMealsMCP:
         if not oldest <= day <= today:
             raise ToolError(f"day must be between {oldest} and {today}.")
         return day
+
+    async def once(
+        self, uid: str, request_id: str | None, payload: object, write: Callable[[list[dict] | None], Awaitable[dict]]
+    ) -> dict:
+        action = f"mcp:{request_id}" if request_id else None
+        try:
+            return await self.c.actions.once(uid, action, payload, write)
+        except IdempotencyConflictError as exc:
+            raise ToolError(str(exc)) from None
+        except ActionBusyError:
+            raise ToolError("That request is still being processed. Retry it with the same request_id.") from None
+        except WriteFailedError:
+            raise ToolError("Nothing was saved. It is safe to retry.") from None
 
     async def summary(self, uid: str, day: date) -> DaySummary:
         return await self.c.tracking.day_summary(uid, day, await self.c.profiles.targets(uid))
@@ -323,34 +342,61 @@ def build_server(
     async def log_meal(
         items: Annotated[list[FoodMention], Field(min_length=1, max_length=20)],
         day: Annotated[date | None, Field(description="Defaults to today; up to 365 days back")] = None,
+        request_id: RequestId = None,
     ) -> LogResult:
         """Log what the user ate. Unambiguous foods are logged; ambiguous ones come back in `needs_clarification`
-        (ask the user, then call log_food); unknown ones in `not_found`. NOT idempotent: never repeat a call."""
+        (ask the user, then call log_food); unknown ones in `not_found`. To retry after a lost response, repeat the
+        call with the same `request_id`; without one, never repeat it."""
         async with app.call("log_meal") as uid:
             for it in items:
                 app.screen(it.name)
             when = app.check_day(day)
-            res = await container.tracking.resolve([MealItemIn(**i.model_dump()) for i in items])
-            ids = await container.tracking.log(uid, res.resolved, when) if res.resolved else []
-            return LogResult(
-                logged=[
-                    LoggedItem(
-                        log_id=i, food_id=r.food.id, food_name=r.food.name, servings=r.servings, meal_type=r.meal_type
-                    )
-                    for i, r in zip(ids, res.resolved, strict=True)
-                ],
-                needs_clarification=[
-                    Clarification(
-                        query=a.query,
-                        servings=a.servings,
-                        meal_type=a.meal_type,
-                        options=[food_out(f) for f in a.options],
-                    )
-                    for a in res.ambiguous
-                ],
-                not_found=res.not_found,
-                today=await app.summary(uid, when) if res.resolved else None,
-            )
+
+            async def write(saved: list[dict] | None) -> dict:
+                if saved is not None:  # an earlier attempt saved, then died: report it, write nothing
+                    ids = {i for r in saved for i in r.get("ids", [])}
+                    today = await app.summary(uid, when)
+                    logged = [
+                        LoggedItem(
+                            log_id=e.id,
+                            food_id=e.food_id,
+                            food_name=e.food_name,
+                            servings=e.servings,
+                            meal_type=MealType(e.meal_type),
+                        )
+                        for e in today.entries
+                        if e.id in ids
+                    ]
+                    done = LogResult(logged=logged, needs_clarification=[], not_found=[], today=today)
+                    return done.model_dump(mode="json")
+                res = await container.tracking.resolve([MealItemIn(**i.model_dump()) for i in items])
+                ids_ = await container.tracking.log(uid, res.resolved, when) if res.resolved else []
+                return LogResult(
+                    logged=[
+                        LoggedItem(
+                            log_id=i,
+                            food_id=r.food.id,
+                            food_name=r.food.name,
+                            servings=r.servings,
+                            meal_type=r.meal_type,
+                        )
+                        for i, r in zip(ids_, res.resolved, strict=True)
+                    ],
+                    needs_clarification=[
+                        Clarification(
+                            query=a.query,
+                            servings=a.servings,
+                            meal_type=a.meal_type,
+                            options=[food_out(f) for f in a.options],
+                        )
+                        for a in res.ambiguous
+                    ],
+                    not_found=res.not_found,
+                    today=await app.summary(uid, when) if res.resolved else None,
+                ).model_dump(mode="json")
+
+            payload = [[i.model_dump(mode="json") for i in items], day]
+            return LogResult.model_validate(await app.once(uid, request_id, payload, write))
 
     @mcp.tool(annotations=ToolAnnotations(title="Log one specific food", **_WRITE))
     async def log_food(
@@ -358,15 +404,24 @@ def build_server(
         meal_type: MealType,
         servings: Annotated[float, Field(ge=0.1, le=20)] = 1.0,
         day: date | None = None,
+        request_id: RequestId = None,
     ) -> DaySummary:
-        """Log an exact catalogue food by id (use after the user picks one of the clarification options)."""
+        """Log an exact catalogue food by id (use after the user picks one of the clarification options). Repeat with
+        the same `request_id` to retry safely."""
         async with app.call("log_food") as uid:
             food = container.catalog.get(food_id)
             if food is None:
                 raise ToolError(f"Unknown food_id {food_id!r}. Use search_foods to find valid ids.")
             when = app.check_day(day)
-            await container.tracking.log(uid, [ResolvedItem(food=food, servings=servings, meal_type=meal_type)], when)
-            return await app.summary(uid, when)
+            item = ResolvedItem(food=food, servings=servings, meal_type=meal_type)
+
+            async def write(saved: list[dict] | None) -> dict:
+                if saved is None:
+                    await container.tracking.log(uid, [item], when)
+                return (await app.summary(uid, when)).model_dump(mode="json")
+
+            payload = [food_id, meal_type, servings, day]
+            return DaySummary.model_validate(await app.once(uid, request_id, payload, write))
 
     @mcp.tool(annotations=ToolAnnotations(title="Daily summary", **_READ_ONLY))
     async def get_daily_summary(
@@ -430,7 +485,7 @@ def build_server(
             async with app.call("chat_with_coach") as uid:
                 if len(message) > s.max_message_chars:
                     raise ToolError(f"Message too long (max {s.max_message_chars} characters).")
-                r = await container.chat.handle(uid, message.strip())
+                r = await container.turns.handle(uid, message.strip())
                 return CoachReply(reply=r.reply, intent=r.intent, data=r.data)
 
     if s.mcp_enable_account_deletion:

@@ -19,6 +19,9 @@ spec:
     - from:
         - podSelector: {matchLabels: {app: planmymeals-web}}
       ports: [{port: 8000}]
+    - from:  # Prometheus scrapes /metrics (also protect with PMM_METRICS_TOKEN)
+        - namespaceSelector: {matchLabels: {kubernetes.io/metadata.name: monitoring}}
+      ports: [{port: 8000}]
 ---
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy

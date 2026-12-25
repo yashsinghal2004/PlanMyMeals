@@ -14,9 +14,11 @@ import json
 import random
 import statistics
 import time
+import uuid
 from datetime import datetime, timezone
 from pathlib import Path
 
+from evals.runmeta import environment, file_hash
 from planmymeals.core.config import PACKAGE_DIR, get_settings
 from planmymeals.data.catalog import FoodCatalog
 from planmymeals.domain.models import (
@@ -104,6 +106,15 @@ async def eval_retrieval(catalog: FoodCatalog) -> dict:
         "unknown_not_silently_logged": f"{not_guessed}/{len(unk)}",
     }
     return out
+
+
+async def eval_confidence(catalog: FoodCatalog) -> dict:
+    """Discrimination (ROC-AUC, PR-AUC) and calibration (Brier, ECE) of the confidence model, out-of-fold by query."""
+    from planmymeals.mlops.retrain import build_dataset, evaluate
+
+    x, y, g, _ = await build_dataset(catalog)
+    metrics, _model = evaluate(x, y, g)
+    return metrics
 
 
 # ---------------------------------------------------------------------- extraction
@@ -289,10 +300,43 @@ def to_markdown(r: dict) -> str:
         "|---|" + "---|" * len(modes),
     ]
     L += [f"| {metric} | " + " | ".join(str(p[m][metric]) for m in modes) + " |" for metric in p[modes[0]]]
+    c = r["confidence"]
+    L += [
+        "",
+        f"## 4. Retrieval-confidence model (logistic regression, out-of-fold, {c['oof_n']} candidates, "
+        f"{c['oof_positives']} positives)\n",
+        "| Metric | Calibrated model | Fuzzy score alone |",
+        "|---|---|---|",
+        f"| ROC-AUC | {c['oof_roc_auc']:.4f} | {c['baseline_fuzzy_roc_auc']:.4f} |",
+        f"| PR-AUC | {c['oof_pr_auc']:.4f} | n/a |",
+        f"| Brier score | {c['oof_brier']:.4f} | n/a |",
+        f"| Expected calibration error | {c['oof_ece']:.4f} | n/a |",
+        f"| Precision / recall @ 0.5 | {c['oof_precision@0.5']:.3f} / {c['oof_recall@0.5']:.3f} | n/a |",
+    ]
     return "\n".join(L) + "\n"
 
 
-async def main(use_openai: bool) -> None:
+def record_run(result: dict, markdown: str, use_openai: bool) -> Path:
+    """Keep what was measured, on what and with what, in a directory no later run overwrites."""
+    started = datetime.now(timezone.utc)
+    run_dir = HERE / "runs" / f"bench-{started:%Y%m%dT%H%M%SZ}-{uuid.uuid4().hex[:6]}"
+    run_dir.mkdir(parents=True)
+    inputs = [PACKAGE_DIR / "data" / "foods.csv", *sorted((HERE / "datasets").glob("*.jsonl"))]
+    files = {"results.json": json.dumps(result, indent=2), "results.md": markdown}
+    meta = {
+        **environment(),
+        "recorded_at": started.isoformat(timespec="seconds"),
+        "model": get_settings().resolved_model if use_openai else "rule_based",
+        "seed": "planner profiles: 2024",
+        "input_sha256": {p.name: file_hash(p.read_bytes()) for p in inputs},
+        "artifact_sha256": {n: file_hash(c.encode()) for n, c in files.items()},
+    }
+    for name, content in {**files, "run.json": json.dumps(meta, indent=2)}.items():
+        (run_dir / name).write_text(content, encoding="utf-8", newline="\n")
+    return run_dir
+
+
+async def main(use_openai: bool, out: Path = HERE) -> None:
     catalog = FoodCatalog.from_csv(PACKAGE_DIR / "data" / "foods.csv")
     extraction = [await eval_extraction("rule_based (offline)", RuleBasedLLM())]
     if use_openai:
@@ -320,15 +364,20 @@ async def main(use_openai: bool) -> None:
         "retrieval": await eval_retrieval(catalog),
         "extraction": extraction,
         "planner": eval_planner(catalog),
+        "confidence": await eval_confidence(catalog),
     }
-    (HERE / "results.json").write_text(json.dumps(result, indent=2), encoding="utf-8")
+    out.mkdir(parents=True, exist_ok=True)  # noqa: ASYNC240
+    (out / "results.json").write_text(json.dumps(result, indent=2), encoding="utf-8")
     md = to_markdown(result)
-    (HERE / "results.md").write_text(md, encoding="utf-8")
+    (out / "results.md").write_text(md, encoding="utf-8")
+    record = record_run(result, md, use_openai)
+    print(f"run record: {record.relative_to(HERE.parent).as_posix()}")
     print(md)
 
 
 if __name__ == "__main__":
     ap = argparse.ArgumentParser()
     ap.add_argument("--llm", choices=["rule_based", "openai"], default="rule_based")
+    ap.add_argument("--out", type=Path, default=HERE, help="where to write results (default: overwrite evals/)")
     args = ap.parse_args()
-    asyncio.run(main(args.llm == "openai"))
+    asyncio.run(main(args.llm == "openai", args.out))

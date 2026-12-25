@@ -14,6 +14,10 @@ spec:
   template:
     metadata:
       labels: {app: planmymeals}
+      annotations:
+        prometheus.io/scrape: "true"
+        prometheus.io/port: "8000"
+        prometheus.io/path: /metrics
     spec:
       securityContext:
         runAsNonRoot: true
@@ -25,9 +29,29 @@ spec:
           persistentVolumeClaim: {claimName: planmymeals-data}
         - name: tmp
           emptyDir: {}
+      initContainers:
+        # Schema migrations run once per rollout, before the app starts (never from app code). Idempotent: adopts a
+        # database that predates Alembic. Roll back an image with `kubectl rollout undo` (migrations are additive).
+        - name: migrate
+          image: ghcr.io/yashsinghal2004/planmymeals-backend
+          command: ["alembic", "upgrade", "head"]
+          workingDir: /app
+          envFrom:
+            - configMapRef: {name: planmymeals-config}
+            - secretRef: {name: planmymeals-secrets}
+          resources:
+            requests: {cpu: 50m, memory: 128Mi}
+            limits: {memory: 256Mi}
+          volumeMounts:
+            - {name: data, mountPath: /data}
+            - {name: tmp, mountPath: /tmp}
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: {drop: ["ALL"]}
       containers:
         - name: api
-          image: ghcr.io/yashsinghal2004/planmymeals-backend:latest  # pin a version tag or digest in real deployments
+          image: ghcr.io/yashsinghal2004/planmymeals-backend  # tag pinned in kustomization.yaml (images:)
           command: ["python", "-m", "planmymeals"]
           env:
             - {name: PMM_HOST, value: "0.0.0.0"}
@@ -55,7 +79,7 @@ spec:
             readOnlyRootFilesystem: true
             capabilities: {drop: ["ALL"]}
         - name: mcp
-          image: ghcr.io/yashsinghal2004/planmymeals-backend:latest
+          image: ghcr.io/yashsinghal2004/planmymeals-backend
           command: ["planmymeals-mcp", "http", "--host", "0.0.0.0", "--port", "8001", "--allowed-host", "mcp.example.com"]
           env:
             - {name: PMM_OTEL_SERVICE_NAME, value: planmymeals-mcp}

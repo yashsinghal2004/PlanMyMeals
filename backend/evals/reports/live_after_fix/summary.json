@@ -1,0 +1,58 @@
+{
+  "runs": 38,
+  "task_completion": "37/38",
+  "model_or_primary_completion": "6/38",
+  "rescued_by_fallback": "31/38",
+  "exact_state_match": "37/38",
+  "cases_with_unwanted_writes": "0/38",
+  "unwanted_rows": 0,
+  "duplicate_rows": 0,
+  "clarification_success": "5/5",
+  "unsupported_guesses": "0/3",
+  "constraint_violations": 0,
+  "cross_user_violations": 0,
+  "fallback_frequency": "32/38",
+  "provider_errors": "32/38",
+  "latency_ms": {
+    "first_visible_p50": 258.3,
+    "first_visible_p95": 759.5,
+    "turn_p50": 272.8,
+    "turn_p95": 17222.9
+  },
+  "tool_calls_per_case": 1.11,
+  "tokens_total": 51034.0,
+  "cost": null,
+  "unstable_cases": [],
+  "failed_cases": {
+    "alias-chawal": [
+      "wrong_state"
+    ]
+  },
+  "scorer_checks_caught": "0/0",
+  "skipped": [
+    {
+      "id": "fail-before-write",
+      "reason": "needs a scripted fault; not runnable in live mode"
+    },
+    {
+      "id": "fail-after-write",
+      "reason": "needs a scripted fault; not runnable in live mode"
+    },
+    {
+      "id": "fail-false-claim",
+      "reason": "needs a scripted fault; not runnable in live mode"
+    },
+    {
+      "id": "fail-repeated-call",
+      "reason": "needs a scripted fault; not runnable in live mode"
+    },
+    {
+      "id": "fail-bad-arguments",
+      "reason": "needs a scripted fault; not runnable in live mode"
+    },
+    {
+      "id": "meta-wrong-action",
+      "reason": "needs a scripted fault; not runnable in live mode"
+    }
+  ]
+}

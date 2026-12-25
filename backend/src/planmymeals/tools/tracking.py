@@ -9,9 +9,10 @@ from langchain_core.tools import tool
 from pydantic import BaseModel, Field
 
 from planmymeals.agents import presenters as view
+from planmymeals.agents.corrections import Correction, apply_correction
 from planmymeals.core.scope import current
 from planmymeals.domain.models import MealItemIn, MealType
-from planmymeals.tools._common import reply
+from planmymeals.tools._common import refuse, reply
 
 _WATER = ("water", "plain water", "drinking water", "mineral water")
 
@@ -37,6 +38,8 @@ async def log_meal(items: list[FoodEaten], day: Literal["today", "yesterday"] = 
     when = d.tracking.clock().date() - timedelta(days=offset)
     if res.resolved:
         await d.tracking.log(user, res.resolved, when)
+    if res.ambiguous:  # saved server-side: the user's answer is applied by code, so it is not logged twice
+        await d.tracking.ask(user, res.ambiguous, when)
     summary = await d.tracking.day_summary(user, when, await d.profiles.targets(user))
     text = (
         view.logged_text(res.resolved, res.not_found, summary, "Yesterday" if offset else "Today")
@@ -71,12 +74,28 @@ async def get_progress(period: Literal["today", "yesterday", "week"] = "today") 
 async def undo_last_log() -> str:
     """Remove the user's most recent food log entry from today."""
     user, d = current()
-    day = await d.tracking.day_summary(user, d.tracking.clock().date(), None)
-    if not day.entries:
+    last, already = await d.tracking.undo_last(user)
+    if last is None:
         return reply("There's nothing logged today to undo.")
-    last = max(day.entries, key=lambda e: e.id)
-    await d.tracking.delete(user, last.id)
+    if already:
+        return reply(f"Already removed {last.food_name} for this message. Send undo again to remove another.")
     return reply(
         f"Removed {last.servings:g} x {last.food_name} ({last.macros.calories:.0f} kcal) from today's log.",
         changed=["log"],
     )
+
+
+@tool
+async def correct_log(
+    food: str,
+    quantity: float | None = None,
+    unit: str | None = None,
+    new_food: str | None = None,
+) -> str:
+    """Fix an entry logged today instead of logging it again. `food` is what is logged now (e.g. "roti"). Give the
+    corrected `quantity` (with `unit` if the user said one), or `new_food` if it was a different dish."""
+    user, d = current()
+    done = await apply_correction(d.tracking, user, Correction(food, quantity, unit, new_food))
+    if done is None:
+        return refuse(f'I changed nothing: there is no "{food}" in today\'s log.')
+    return reply(done, changed=["log"] if done.startswith("Corrected") else [])

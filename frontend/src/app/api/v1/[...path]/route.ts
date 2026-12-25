@@ -10,6 +10,8 @@ async function forward(req: NextRequest, ctx: { params: Promise<{ path: string[]
   const url = `${BACKEND_URL}/api/v1/${path.map(encodeURIComponent).join("/")}${req.nextUrl.search}`;
   const hasBody = !["GET", "HEAD", "DELETE"].includes(req.method);
 
+  const idempotency = req.headers.get("idempotency-key");
+
   let upstream: Response;
   try {
     upstream = await fetch(url, {
@@ -18,6 +20,7 @@ async function forward(req: NextRequest, ctx: { params: Promise<{ path: string[]
         Authorization: `Bearer ${token}`,
         "Content-Type": req.headers.get("content-type") ?? "application/json",
         "X-Request-ID": req.headers.get("x-request-id") ?? crypto.randomUUID(),
+        ...(idempotency ? { "Idempotency-Key": idempotency } : {}),
       },
       body: hasBody ? await req.text() : undefined,
       cache: "no-store",
@@ -39,4 +42,4 @@ async function forward(req: NextRequest, ctx: { params: Promise<{ path: string[]
   return res;
 }
 
-export { forward as GET, forward as POST, forward as PUT, forward as DELETE };
+export { forward as GET, forward as POST, forward as PUT, forward as PATCH, forward as DELETE };

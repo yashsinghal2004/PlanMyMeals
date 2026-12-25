@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from datetime import date
+from typing import Literal
 
 from pydantic import BaseModel, Field
 
@@ -45,6 +46,17 @@ class MealLogIn(BaseModel):
     servings: float = Field(default=1.0, ge=0.1, le=20)
     meal_type: MealType
     day: date | None = None
+
+
+class MealEditIn(BaseModel):
+    servings: float | None = Field(default=None, ge=0.1, le=20)
+    food_id: str | None = None
+    meal_type: MealType | None = None
+
+
+class FeedbackIn(BaseModel):
+    rating: Literal["up", "down"]
+    reason: Literal["wrong_food", "wrong_amount", "not_saved", "confusing", "other"] | None = None
 
 
 class FoodOut(BaseModel):

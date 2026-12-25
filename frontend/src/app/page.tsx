@@ -1,7 +1,7 @@
 import Link from "next/link";
 
 const FEATURES = [
-  ["Verified meal plans", "Every plan is checked against your diet and allergies in code before you ever see it."],
+  ["Filtered meal plans", "Foods with your listed allergens are left out by code. The food data is an unverified sample, so check ingredients yourself."],
   ["Log in plain English", '"I had 2 rotis and dal for lunch" is all it takes. Calories and macros are computed for you.'],
   ["Remembers you", "Your goals, dislikes and health notes are remembered, visible, and erasable any time."],
   ["Safety first", "Extreme diets and medical situations get a careful answer, not a risky calorie plan."],
@@ -9,7 +9,7 @@ const FEATURES = [
 
 const STEPS = [
   ["1", "Tell it about you", "Age, weight, goal, diet, allergies. In a sentence, no forms."],
-  ["2", "Get a plan you can trust", "Targets are calculated by code, never guessed by an AI."],
+  ["2", "Get a meal plan", "Targets are calculated by code, never guessed by an AI."],
   ["3", "Log meals by chatting", "Ambiguous foods get a question, not a wrong guess."],
 ];
 
@@ -46,7 +46,7 @@ export default function Home() {
         <div>
           <h1 className="text-4xl font-bold tracking-tight sm:text-5xl">Eat well without the guesswork.</h1>
           <p className="mt-4 max-w-xl text-lg text-slate-600">
-            An AI nutrition assistant that computes your targets, builds meal plans you can trust, and tracks your day from a
+            An AI nutrition assistant that computes your targets, builds meal plans around your diet, and tracks your day from a
             single chat.
           </p>
           <div className="mt-8 flex flex-wrap items-center gap-3">

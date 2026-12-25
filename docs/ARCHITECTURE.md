@@ -141,3 +141,17 @@ The plain `POST /api/v1/chat` (JSON) remains for the MCP server and simple clien
 ### Known limits
 Agent mode has no cross-session memory beyond saved conversations (the offline graph checkpoints per user); needs a
 tool-capable model (free OpenRouter models may not follow tool schemas); health text is sent to the chosen provider.
+
+## 7. Reliability and ML operations (v2.1)
+
+`FallbackLLM` now wraps the provider in a circuit breaker; failures degrade to the deterministic path without paying a timeout per request.
+Quality signals (retrieval outcome, confidence, intent mix) are recorded as scalars by `monitoring.store.Monitor`, compared to a versioned
+baseline with PSI, and exported to Prometheus. The retrieval-confidence model is trained, gated, versioned and published by
+`mlops/retrain.py`; it is advisory by design: the ask-vs-guess decision stays in the eval-gated `resolve()` rules because a wrong auto-log
+corrupts health data. Full description: [MLOPS.md](MLOPS.md), operations: [RUNBOOK.md](RUNBOOK.md).
+
+## Reliable writes (supersedes the pending-question state described above)
+
+Clarifications are rows (`clarifications`), not graph state, and are answered by code for both assistants. Every turn is
+claimed by a per-user action id (`actions`) and every write leaves a receipt in its own transaction (`write_receipts`);
+migration `0003_reliable_writes`. See [RELIABILITY.md](RELIABILITY.md).

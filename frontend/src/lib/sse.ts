@@ -9,8 +9,14 @@ export type StreamEvent =
   | { type: "tool_start"; tool: string; label: string }
   | { type: "tool_end"; tool: string }
   | { type: "card"; tool: string; text: string }
-  | { type: "done"; intent: string; tools: string[]; changed: string[] }
-  | { type: "error"; message: string };
+  | { type: "clarify"; id: string; query: string; options: ClarifyOption[] }
+  | { type: "done"; intent: string; tools: string[]; changed: string[]; provider?: string; saved?: string[]; replayed?: boolean }
+  | { type: "error"; message: string; retryable?: boolean };
+
+export interface ClarifyOption {
+  value: string;
+  label: string;
+}
 
 /** Turns a byte stream of `data: {json}` blocks into events. Tolerates chunks that split a block anywhere. */
 export async function* parseSSE(body: ReadableStream<Uint8Array>): AsyncGenerator<StreamEvent> {
@@ -53,7 +59,7 @@ function toEvent(block: string): StreamEvent | null {
 
 /** Opens the chat stream through this app's own proxy (the browser never sees the backend token). */
 export async function* streamChat(
-  body: { message: string; conversation_id?: string | null },
+  body: { message: string; conversation_id?: string | null; action_id?: string; clarification_id?: string },
   signal?: AbortSignal,
 ): AsyncGenerator<StreamEvent> {
   const res = await fetch("/api/v1/chat/stream", {

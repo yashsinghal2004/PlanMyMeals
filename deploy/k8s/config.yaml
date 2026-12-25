@@ -8,6 +8,7 @@ data:
   PMM_LOG_JSON: "1"
   PMM_DATABASE_URL: "sqlite+aiosqlite:////data/planmymeals.db"
   PMM_CHECKPOINT_PATH: "/data/checkpoints.sqlite"
+  PMM_DB_AUTO_CREATE: "false"  # schema is owned by Alembic (initContainer)
   PMM_REDIS_URL: "redis://redis:6379/0"
   PMM_MCP_RESOURCE_URL: "https://mcp.example.com/mcp"
   OTEL_EXPORTER_OTLP_ENDPOINT: "http://otel-collector.observability:4318"

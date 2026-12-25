@@ -14,6 +14,18 @@ def _split(value: str) -> list[str]:
     return [part.strip() for part in value.split(";") if part.strip()]
 
 
+def _provenance(row: dict) -> dict:
+    """Optional columns; a file without them is the sample catalogue (the defaults on FoodItem)."""
+    out: dict = {}
+    if row.get("source"):
+        out["source"] = row["source"]
+    if row.get("verification"):
+        out["verified"] = row["verification"] == "verified"
+    if row.get("allergen_status"):
+        out["allergens_known"] = row["allergen_status"] == "declared"
+    return out
+
+
 class FoodCatalog:
     def __init__(self, foods: Iterable[FoodItem]) -> None:
         self._foods = list(foods)
@@ -45,6 +57,7 @@ class FoodCatalog:
                             diet=Diet(row["diet"]),
                             allergens=frozenset(Allergen(a) for a in _split(row["allergens"])),
                             meal_types=frozenset(MealType(m) for m in _split(row["meal_types"])),
+                            **_provenance(row),
                         )
                     )
                 except (KeyError, ValueError) as exc:

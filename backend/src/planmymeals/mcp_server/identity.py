@@ -10,10 +10,9 @@ from dataclasses import dataclass
 from typing import Protocol
 
 from mcp.server.auth.provider import AccessToken
-from redis.asyncio import Redis
-from redis.exceptions import RedisError
 
 from planmymeals.container import Container
+from planmymeals.core.ratelimit import RedisRateLimiter  # noqa: F401 - re-exported
 from planmymeals.core.security import InvalidTokenError, decode_access_token
 from planmymeals.db.repositories import UserRepo
 from planmymeals.services.tokens import is_api_token
@@ -79,27 +78,6 @@ class InMemoryRateLimiter:
             return False
         hits.append(now)
         return True
-
-
-class RedisRateLimiter:
-    """Fixed-window counter shared by every replica (INCR + EXPIRE in one transaction, so it is atomic).
-
-    Fails *open* if Redis is unreachable: a cache outage must not take the product down. Auth still applies."""
-
-    def __init__(self, client: Redis, per_minute: int, clock: Callable[[], float] = time.time) -> None:
-        self.client, self.per_minute, self.clock = client, per_minute, clock
-
-    async def allow(self, user_id: str) -> bool:
-        key = f"pmm:rl:{user_id}:{int(self.clock() // 60)}"
-        try:
-            async with self.client.pipeline(transaction=True) as pipe:
-                pipe.incr(key)
-                pipe.expire(key, 120)
-                count, _ = await pipe.execute()
-        except RedisError:
-            log.warning("rate limiter unavailable; allowing request", exc_info=True)
-            return True
-        return int(count) <= self.per_minute
 
 
 def build_rate_limiter(container: Container) -> RateLimiter:

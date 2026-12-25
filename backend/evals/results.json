@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-12-06 16:15 UTC",
+  "generated_at": "2026-12-10 07:20 UTC",
   "catalog_size": 120,
   "retrieval": {
     "n": 100,
@@ -57,7 +57,7 @@
       "intent_accuracy": 1.0,
       "profile_field_accuracy": 1.0,
       "meal_item_exact_match": 1.0,
-      "p50_latency_ms": 0.2,
+      "p50_latency_ms": 0.1,
       "failures": []
     }
   ],
@@ -89,5 +89,16 @@
       "carbs vs target, median": "+3.6%",
       "distinct foods per day, median": "8"
     }
+  },
+  "confidence": {
+    "oof_roc_auc": 0.9989,
+    "oof_pr_auc": 0.9982,
+    "oof_brier": 0.011,
+    "oof_ece": 0.0196,
+    "oof_n": 278,
+    "oof_positives": 100,
+    "baseline_fuzzy_roc_auc": 0.9822,
+    "oof_precision@0.5": 1.0,
+    "oof_recall@0.5": 0.97
   }
 }

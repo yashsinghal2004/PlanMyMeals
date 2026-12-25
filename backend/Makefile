@@ -1,4 +1,4 @@
-.PHONY: install lint format type test cov eval check run mcp docker
+.PHONY: challenger install lint format type test cov eval check run mcp docker retrain model-check drift migrate contract
 
 install:
 	pip install -e ".[dev]"
@@ -21,7 +21,25 @@ cov:
 eval:
 	python -m evals.run && python evals/check_thresholds.py
 
-check: lint type test eval  ## everything CI runs
+contract:  ## validate the food catalogue against its data contract
+	python -m planmymeals.data.contract
+
+model-check:  ## fail if the shipped confidence model is stale vs the data in this commit
+	python -m planmymeals.mlops.retrain --check
+
+retrain:  ## retrain, evaluate, gate, version, and publish the confidence model + drift baseline
+	python -m planmymeals.mlops.retrain --publish
+
+challenger:  ## compare a PyTorch MLP against the production scorer (needs `pip install -e .[ml]`)
+	python -m planmymeals.mlops.retrain --challenger
+
+drift:  ## drift report for the current database (exit 3 = alert)
+	python -m planmymeals.monitoring.cli report
+
+migrate:  ## apply database migrations
+	alembic upgrade head
+
+check: lint type test eval contract model-check  ## everything CI runs
 
 run:
 	python -m planmymeals

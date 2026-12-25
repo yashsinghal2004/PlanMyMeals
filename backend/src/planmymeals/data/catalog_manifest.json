@@ -1,0 +1,9 @@
+{
+  "catalogue_version": "sample-1.0",
+  "rows": 120,
+  "sha256_lf": "b3653c167c910609a2f6bebbba8f12ae4ffb9600284216a9cb730a097196cde7",
+  "source": "Typical-serving values compiled for demonstration; no per-row citation",
+  "verification": "sample",
+  "allergens": "listed common allergens only; ingredients unverified; an empty list does not establish absence",
+  "license": "MIT with this repository"
+}

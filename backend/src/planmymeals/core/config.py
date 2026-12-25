@@ -34,6 +34,9 @@ class Settings(BaseSettings):
     llm_model: str | None = None  # overrides the provider preset
     llm_timeout_s: float = 30.0
     llm_max_retries: int = 2
+    turn_timeout_s: float = 90.0  # whole agent turn, all model and tool calls together
+    llm_breaker_failures: int = 5  # consecutive failures before the circuit opens
+    llm_breaker_recovery_s: float = 30.0  # cool-down before one probe request is allowed through
     host: str = "127.0.0.1"  # PMM_HOST / PMM_PORT: read from .env too, not just the process environment
     port: int = 8000
     use_embeddings: bool = False
@@ -61,6 +64,21 @@ class Settings(BaseSettings):
         default=None, validation_alias=AliasChoices("OTEL_EXPORTER_OTLP_ENDPOINT", "PMM_OTEL_ENDPOINT")
     )
     otel_service_name: str = "planmymeals"
+    metrics_token: str | None = None  # if set, /metrics requires "Authorization: Bearer <token>"
+
+    # --- ML ops ----------------------------------------------------------------
+    db_auto_create: bool = True  # dev/test: create tables on start. Prod: false, run `alembic upgrade head` instead
+    monitoring_enabled: bool = True  # record scalar quality signals (never text) for drift detection
+    drift_interval_s: float = 900.0  # how often the drift gauges are recomputed
+    drift_window: int = 1000  # most recent events compared against the baseline
+    drift_min_events: int = 50  # below this the report says "insufficient data" instead of guessing
+    drift_psi_alert: float = 0.25  # PSI > 0.25 = significant shift (industry rule of thumb); 0.1-0.25 = watch
+    confidence_model_path: Path | None = None  # override the packaged calibrated confidence model
+    embedding_cache_size: int = 512  # LRU of query embeddings (deterministic, safe to cache)
+    # Micro-batch concurrent query embeddings into one model call. 0 = off (the right default: a lone request would
+    # only pay the wait). Enable when concurrent cache-miss lookups are common; see docs/MLOPS.md.
+    embedding_batch_window_ms: int = Field(default=0, ge=0, le=200)
+    embedding_batch_max: int = Field(default=32, ge=1, le=256)
 
     # --- MCP server ----------------------------------------------------------
     mcp_token: str | None = None  # stdio: the user's JWT (from /auth/login); identity is fixed per process
