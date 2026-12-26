@@ -192,6 +192,11 @@ class ChatTurnService:
         await self.actions.finish(user_id, action_id, {"result": vars(result)})
         return result
 
+    async def pending_question(self, user_id: str, conversation_id: str) -> dict | None:
+        """The chat's unanswered "which one?", so a reloaded page can offer the same choices."""
+        question = await self.tracking.open_question(user_id, conversation_id)
+        return self._clarify_event(question) if question else None
+
     # ------------------------------------------------------------------ one persisted turn
     async def _saved_turn(
         self,

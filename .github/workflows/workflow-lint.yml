@@ -1,0 +1,36 @@
+name: Workflow lint
+
+# Every push and PR, with no path filter: a broken scheduled or manual workflow shows up here instead of failing
+# silently at its next run.
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  actionlint:
+    name: actionlint
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install a pinned, checksum-verified actionlint
+        env:
+          VERSION: 1.7.7
+          SHA256: 023070a287cd8cccd71515fedc843f1985bf96c436b7effaecce67290e7e0757
+        run: |
+          curl -sSfL -o "$RUNNER_TEMP/actionlint.tar.gz" \
+            "https://github.com/rhysd/actionlint/releases/download/v${VERSION}/actionlint_${VERSION}_linux_amd64.tar.gz"
+          echo "${SHA256}  $RUNNER_TEMP/actionlint.tar.gz" | sha256sum --check
+          tar -xzf "$RUNNER_TEMP/actionlint.tar.gz" -C "$RUNNER_TEMP" actionlint
+      - name: Lint every workflow
+        run: '"$RUNNER_TEMP/actionlint" -color'
+      - name: The validator rejects an unquoted colon in a step name
+        run: |
+          printf '%s\n' 'on: push' 'jobs:' '  j:' '    runs-on: ubuntu-latest' '    steps:' \
+            '      - name: Retrain (gated: quality floors)' '        run: echo' > "$RUNNER_TEMP/broken.yml"
+          if "$RUNNER_TEMP/actionlint" "$RUNNER_TEMP/broken.yml"; then
+            echo "::error::the known-bad fixture was accepted"
+            exit 1
+          fi

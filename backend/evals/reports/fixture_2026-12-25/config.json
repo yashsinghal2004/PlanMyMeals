@@ -1,0 +1,29 @@
+{
+  "run_id": "20261225T155757Z-fixture-dd9565",
+  "mode": "fixture",
+  "meaning": "Fixture mode replays a scripted model: it tests tool execution, transactions, recovery and the scorer. It says nothing about language understanding.",
+  "scenario_provenance": "synthetic (agent-authored)",
+  "model": "scripted-fixture",
+  "started_at": "2026-12-25T15:57:57+00:00",
+  "git_revision": "95352746521167dd6f2456e77e90f97b3eb477ad",
+  "git_dirty": true,
+  "source_path": "backend/src/planmymeals",
+  "source_sha256": "3518bfac07c15684b6ce7d5d7b8d11734467d02be7bd535002a095b1de2bed9f",
+  "scenarios_sha256": "40e3ac118ebd196e02adf3f7c8017c26bb7ba87ab1820d38db5ae403bbf7edd4",
+  "seed": "none (no randomness in offline/fixture; live uses provider sampling, temperature 0.2)",
+  "repeat": 1,
+  "fixed_clock": "2026-01-15T13:00:00",
+  "python": "3.12.10",
+  "platform": "Windows-11-10.0.26300-SP0",
+  "cpu_count": 12,
+  "packages": {
+    "fastapi": "0.168.4",
+    "langgraph": "1.3.6",
+    "langchain-core": "1.9.6",
+    "sqlalchemy": "2.1.10",
+    "mcp": "2.4.1",
+    "rapidfuzz": "4.0.1",
+    "uvicorn": "0.58.0"
+  },
+  "finished_at": "2026-12-25T15:59:07+00:00"
+}

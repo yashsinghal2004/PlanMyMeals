@@ -126,6 +126,7 @@ class OpenAIClient:
         base_url: str | None = None,
         native_structured_outputs: bool = True,
         metrics: Metrics | None = None,
+        http_client: Any = None,  # the live eval passes one that enforces its call allowance
     ) -> None:
         self.model = model
         self.metrics = metrics
@@ -136,7 +137,7 @@ class OpenAIClient:
             base_url=base_url,
             timeout=timeout_s,
             max_retries=max_retries,
-            http_client=retry_counting_client(metrics, "parser"),
+            http_client=http_client or retry_counting_client(metrics, "parser"),
         )
 
     async def _parse(self, schema: type[T], system: str, user: str, op: str) -> T:

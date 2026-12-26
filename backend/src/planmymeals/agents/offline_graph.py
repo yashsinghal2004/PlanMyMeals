@@ -25,7 +25,7 @@ from planmymeals.agents.corrections import apply_correction, parse_correction
 from planmymeals.agents.followup import next_context, resolve_followup
 from planmymeals.data.catalog import FoodCatalog
 from planmymeals.domain import knowledge
-from planmymeals.domain.models import Allergen, Diet, FoodItem, Macros, MealItemIn
+from planmymeals.domain.models import Allergen, AmbiguousItem, Diet, FoodItem, Macros, MealItemIn
 from planmymeals.domain.nutrition import compute_targets
 from planmymeals.domain.recommend import suggest_foods
 from planmymeals.domain.safety import (
@@ -37,6 +37,7 @@ from planmymeals.domain.safety import (
     screen_message,
 )
 from planmymeals.llm.base import LLMClient
+from planmymeals.llm.rule_based import bare_meal
 from planmymeals.llm.schemas import Intent, Period, TurnAnalysis
 from planmymeals.retrieval.hybrid import HybridRetriever, resolve
 from planmymeals.services.memory import CONDITION, DISLIKE, MemoryService, normalize_dislike
@@ -45,6 +46,7 @@ from planmymeals.services.profile import ProfileService
 from planmymeals.services.tracking import TrackingService
 
 log = logging.getLogger(__name__)
+_SPELLINGS = {"daal": "dal"}
 __all__ = ["ChatOrchestrator", "ChatResult", "parse_choice"]
 HISTORY_LIMIT = 20
 
@@ -112,6 +114,8 @@ def _diet_verdict(message: str, food: FoodItem) -> str | None:
         if re.search(rf"\b{word}[- ]free\b", text):
             if allergen in food.allergens:
                 return f"{food.name}: no, it contains {word}."
+            if not food.allergens_known:
+                return f"{food.name}: I can't confirm that. Its allergen information is unknown."
             return (
                 f"{food.name}: I can't confirm that. The catalogue lists no {word} for it, but its ingredients are "
                 "not verified; check the label or recipe."
@@ -375,7 +379,7 @@ class ChatOrchestrator:
         found = resolve(await self.retriever.search(query, k=4))
         if self._not_found(found):
             return {
-                "reply": f"I couldn't find \"{query}\" in my verified food catalogue, so I won't guess its nutrition. "
+                "reply": f"I couldn't find \"{query}\" in my food catalogue, so I won't guess its nutrition. "
                 'Try a simpler or more common name. (General diet questions like "is keto good?" are outside what '
                 "I can answer reliably; a dietitian can help.)"
             }
@@ -387,7 +391,9 @@ class ChatOrchestrator:
         flags = []
         if clash := sorted(a.value for a in food.allergens & set(profile.allergies)):
             flags.append(f"it contains {', '.join(clash)}, which is on your allergy list.")
-        if not food.is_allowed(profile.diet, set(profile.allergies)) and not clash:
+        if profile.allergies and not food.allergens_known:
+            flags.append("its allergens are unknown, so I can't say it is safe for your allergies.")
+        elif not food.is_allowed(profile.diet, set(profile.allergies)) and not clash:
             flags.append(f"it isn't {profile.diet.value}.")
         verdict = _diet_verdict(msg, food)
         if verdict is None and _CAN_I_EAT.match(msg):
@@ -477,7 +483,7 @@ class ChatOrchestrator:
         for query in (analysis.query, analysis.query2):
             found = resolve(await self.retriever.search(query, k=4))
             if self._not_found(found):
-                return {"reply": f"I couldn't find \"{query}\" in my verified food catalogue, so I can't compare it."}
+                return {"reply": f"I couldn't find \"{query}\" in my food catalogue, so I can't compare it."}
             if found.status == "ambiguous":
                 return {"reply": view.food_options_text(query, [h.food for h in found.hits[:4]])}
             assert found.best is not None  # _not_found() ruled out None
@@ -537,7 +543,47 @@ class ChatOrchestrator:
             )
         return {"reply": reply}
 
+    async def _confirm_bare_meal(self, uid: str, message: str) -> dict | None:
+        """A verb-less list of foods for a meal: ask about every item and save nothing until it is answered. A word
+        that other dishes share ("daal") offers them too, instead of picking one."""
+        found = bare_meal(message)
+        if not found:
+            return None
+        items, yesterday = found
+        questions: list[AmbiguousItem] = []
+        for item in items:  # one at a time: each typed item must become exactly one question, or none are asked
+            res = await self.tracking.resolve([MealItemIn(**item.model_dump())])
+            if res.not_found or len(res.resolved) + len(res.ambiguous) != 1:
+                return None
+            if res.ambiguous:
+                questions.append(res.ambiguous[0])
+                continue
+            done = res.resolved[0]
+            word = _SPELLINGS.get(item.name.lower(), item.name.lower())
+            peers = [
+                f for f in self.catalog.matching(word)
+                if f.id != done.food.id and f.category == done.food.category and word in f.name.lower().split()
+            ]  # fmt: skip
+            peers.sort(key=lambda f: word not in (f.name.lower().split()[0], f.name.lower().split()[-1]))
+            questions.append(
+                AmbiguousItem(
+                    query=item.name,
+                    options=[done.food, *peers[:2]],
+                    servings=1.0,
+                    quantity=item.quantity,
+                    unit=item.unit,
+                    meal_type=done.meal_type,
+                )
+            )
+        day = self.tracking.clock().date() - timedelta(days=int(yesterday))
+        await self.tracking.ask(uid, questions, day)
+        first = questions[0]
+        reply = "I haven't saved anything yet. If you ate this, pick each dish to log it.\n\n"
+        return {"reply": reply + view.options_text(first.query, first.options), "intent": "clarify"}
+
     async def n_out_of_scope(self, state: ChatState) -> dict:
+        if asked := await self._confirm_bare_meal(state["user_id"], state["message"]):
+            return asked
         # The model may call "I have kidney disease" out of scope; we still stored it, so confirm that to the user.
         notes = state.get("notes", [])
         stored = [n for n in notes if n.startswith(("I've noted", "Noted:"))]

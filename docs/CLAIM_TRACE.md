@@ -5,7 +5,7 @@ unwanted writes to 0. `backend/tests/test_claim_trace.py` recomputes each step b
 
 | Step | Before | After |
 |---|---|---|
-| report | `reports/offline_baseline_f9f1cd9_worktree/report.md` | `reports/offline_current/report.md` |
+| report | `reports/offline_baseline_f9f1cd9_worktree/report.md` | `reports/offline_2026-12-25/report.md` |
 | raw results | `cases.jsonl` in the same folder | same |
 | artifacts unchanged since the run | `manifest.json` hashes | same |
 | code that was measured | `source.tar.gz`, matching `source_sha256` in `config.json` | `backend/src/planmymeals`, matching `source_sha256` |
@@ -21,5 +21,8 @@ unwanted writes to 0. `backend/tests/test_claim_trace.py` recomputes each step b
   scenarios fail. It is a regression result, not evidence about new phrasings.
 - **The author wrote both the scenarios and the fixes.** No independent scenario exists yet.
 - **It is the offline assistant**, not a model.
-- **One case still fails** (`alias-chawal`).
+- **One case still fails** (`alias-chawal`): the assistant now asks before saving a verb-less list, and that
+  one-turn rubric expects an immediate save. The follow-up is scored separately in `dev_v2_clarify.jsonl`, which was
+  written together with the change, so it is a regression check only.
+- `reports/offline_current` (same 37/38) measured earlier code and is kept unaltered.
 - **A counterexample the 38 cases missed:** "2 rotis but don't log it" saved the rotis. Fixed afterwards, with a test.

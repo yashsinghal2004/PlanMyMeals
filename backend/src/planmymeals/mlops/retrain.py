@@ -118,6 +118,14 @@ def _data_hash() -> str:
     return sha256_files(FOODS, DATASETS / "retrieval.jsonl", DATASETS / "extraction.jsonl")
 
 
+def shipped_model() -> tuple[str | None, ConfidenceModel | None]:
+    """The promoted model that is in the package: (version, model)."""
+    if not PACKAGED_MODEL.exists():
+        return None, None
+    data = json.loads(PACKAGED_MODEL.read_text(encoding="utf-8"))
+    return data.get("version"), ConfidenceModel.from_json(data)
+
+
 def check_fresh() -> int:
     """CI guard: the model shipped in the package must have been trained on the data + params in the repo."""
     expected = ModelRegistry.version_for(_data_hash(), PARAMS, SEED)
@@ -141,12 +149,19 @@ async def run(registry_dir: Path, publish: bool, min_auc: float, max_ece: float,
     champion = registry.latest(MODEL_NAME)
     mv = registry.register(MODEL_NAME, model.to_json(), data_hash=data_hash, params=PARAMS, metrics=metrics, seed=SEED)
     problems = gate(metrics, champion if champion and champion.version != mv.version else None, min_auc, max_ece)
+    shipped_version, shipped = shipped_model()
+    # A fresh checkout (CI) has an empty registry, so the shipped model is the champion. Both score the same rows.
+    if champion is None and shipped is not None and shipped_version != mv.version:
+        floor = M.roc_auc(y, shipped.predict(x)) - 0.01
+        problems += ["regresses against the shipped model"] if M.roc_auc(y, model.predict(x)) < floor else []
     print(json.dumps({"version": mv.version, "metrics": metrics, "gate_failures": problems}, indent=2))
     if problems:
         print("NOT promoted:", "; ".join(problems), file=sys.stderr)
         return 1
     registry.promote(mv)
-    if publish:  # ship the promoted artefact + matching drift baseline inside the package
+    if publish and shipped_version == mv.version:  # keep the reviewed model and its drift baseline byte for byte
+        print(f"no change: {mv.version} is already the shipped model")
+    elif publish:  # ship the promoted artefact + matching drift baseline inside the package
         baseline.retrieval_confidence = [round(float(p), 4) for p in model.predict(x[_first_rows(g)])]
         PACKAGED_MODEL.write_text(json.dumps({**model.to_json(), "version": mv.version}, indent=1), encoding="utf-8")
         baseline.version = f"{mv.version}"

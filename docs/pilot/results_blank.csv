@@ -1,1 +1,1 @@
-participant_code,date,profile,task,request_type,first_attempt_success,seconds_to_correct_log,corrections,needed_clarification,answered_by,note
+participant_code,date,profile,task,request_type,first_attempt_success,seconds_to_correct_log,wrong_writes,corrections,abandoned,needed_clarification,answered_by,note

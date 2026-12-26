@@ -127,3 +127,54 @@ test("a model outage is announced and the meal is saved once", async ({ page }) 
   const day = (await res.json()) as { entries: { servings: number; food_name: string }[] };
   expect(day.entries.map((e) => `${e.servings} ${e.food_name}`)).toEqual(["2 Plain Roti"]);
 });
+
+test("an unclear dinner is asked about, survives a reload, saves once, and can be retried and undone", async ({ page }) => {
+  // PMM_E2E_SHOTS=1 refreshes the screenshots in docs/images (fictional account, no AI model)
+  const shot = async (name: string) => {
+    if (!process.env.PMM_E2E_SHOTS) return;
+    await page.screenshot({ path: `../docs/images/${name}-${test.info().project.name}.png` });
+  };
+  await register(page, "daal");
+  await page.goto("/chat");
+  await say(page, "chawal and daal for dinner");
+  const rice = page.getByRole("group", { name: "Which chawal?" });
+  await expect(rice).toBeVisible();
+  await idle(page);
+  expect(await meals(page)).toEqual([]);
+
+  await page.reload(); // the unanswered question comes back with its buttons
+  await expect(rice).toBeVisible();
+  await rice.getByRole("button", { name: /Steamed Rice/ }).click();
+  const dal = page.getByRole("group", { name: "Which daal?" });
+  await expect(dal.getByRole("button", { name: /Dal Makhani/ })).toBeVisible();
+  await idle(page);
+  await shot("clarify");
+  await dal.getByRole("button", { name: /Dal Tadka/ }).click();
+  await idle(page);
+  const both = ["1 Steamed Rice", "1 Dal Tadka"];
+  await expect.poll(() => meals(page)).toEqual(both);
+  await shot("saved");
+
+  await page.reload();
+  await expect(page.getByText(/Dal Tadka/).first()).toBeVisible();
+  await expect(page.getByRole("group")).toHaveCount(0); // answered: nothing to press twice
+  expect(await meals(page)).toEqual(both);
+
+  await page.route(
+    "**/api/v1/chat/stream",
+    async (route) => {
+      await route.fetch();
+      await route.abort("connectionreset");
+    },
+    { times: 1 },
+  );
+  await say(page, "I had 1 banana for a snack");
+  await page.getByRole("button", { name: "Check and retry" }).click();
+  await idle(page);
+  await expect.poll(() => meals(page)).toEqual([...both, "1 Banana"]);
+
+  await say(page, "undo that");
+  await idle(page);
+  await expect.poll(() => meals(page)).toEqual(both);
+  expect(await fits(page)).toBe(true);
+});

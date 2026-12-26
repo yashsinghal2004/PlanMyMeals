@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from typing import Any
+
 from langchain_core.language_models import BaseChatModel
 
 from planmymeals.core.config import Settings
@@ -13,7 +15,7 @@ from planmymeals.llm.rule_based import RuleBasedLLM
 from planmymeals.retrieval.hybrid import Embedder
 
 
-def build_llm(settings: Settings, metrics: Metrics | None = None) -> LLMClient:
+def build_llm(settings: Settings, metrics: Metrics | None = None, http_client: Any = None) -> LLMClient:
     if settings.use_openai:
         assert settings.openai_api_key
         primary = OpenAIClient(
@@ -24,6 +26,7 @@ def build_llm(settings: Settings, metrics: Metrics | None = None) -> LLMClient:
             base_url=settings.resolved_base_url,
             native_structured_outputs=settings.native_structured_outputs,
             metrics=metrics,
+            http_client=http_client,
         )
         breaker = CircuitBreaker("llm", settings.llm_breaker_failures, settings.llm_breaker_recovery_s)
         return FallbackLLM(primary, RuleBasedLLM(), breaker, metrics)
@@ -50,7 +53,12 @@ def _build_base_embedder(settings: Settings) -> Embedder | None:
     return None
 
 
-def build_chat_model(settings: Settings, metrics: Metrics | None = None) -> BaseChatModel | None:
+def build_chat_model(
+    settings: Settings,
+    metrics: Metrics | None = None,
+    http_client: Any = None,
+    http_async_client: Any = None,
+) -> BaseChatModel | None:
     """The tool-calling chat model for the agent (any OpenAI-compatible endpoint), or None when no real key is set."""
     if not settings.use_openai:
         return None
@@ -67,5 +75,6 @@ def build_chat_model(settings: Settings, metrics: Metrics | None = None) -> Base
         max_retries=settings.llm_max_retries,
         temperature=0.2,
         stream_usage=True,
-        http_async_client=retry_counting_client(metrics, "agent"),
+        http_client=http_client,
+        http_async_client=http_async_client or retry_counting_client(metrics, "agent"),
     )

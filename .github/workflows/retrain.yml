@@ -28,16 +28,26 @@ jobs:
       - run: pip install -e ".[dev,ml]" --extra-index-url https://download.pytorch.org/whl/cpu
       - name: Validate data contract
         run: python -m planmymeals.data.contract
-      - name: Retrain (gated: absolute quality floors + no regression vs the promoted model)
+      - name: "Retrain (gated: absolute quality floors + no regression vs the promoted model)"
         run: python -m planmymeals.mlops.retrain --publish --challenger
       - name: Re-run eval gates against the new model
         run: python -m evals.run && python evals/check_thresholds.py
+      - name: Was a new model published?
+        id: model
+        # evals.run stamps a time into results.json, so only the model files decide whether there is anything to review
+        run: |
+          if git diff --quiet -- src/planmymeals/data/confidence_model.json src/planmymeals/data/drift_baseline.json
+          then echo "changed=false" >> "$GITHUB_OUTPUT"
+          else echo "changed=true" >> "$GITHUB_OUTPUT"
+          fi
       - name: Upload run ledger
+        if: always() # a rejected challenger is exactly the run someone needs to inspect
         uses: actions/upload-artifact@v4
         with:
           name: model-registry
           path: backend/models
       - name: Open a PR if the model changed
+        if: steps.model.outputs.changed == 'true'
         uses: peter-evans/create-pull-request@v6
         with:
           branch: bot/retrain

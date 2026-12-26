@@ -3,11 +3,13 @@
     python -m evals.agent --mode offline                  # real language path of the no-key assistant
     python -m evals.agent --mode fixture --gate           # scripted tool-calling model: tests the system, not a model
     python -m evals.agent --mode offline --case clarify-milestone
-    python -m evals.agent --mode live --allow-external-model --max-model-calls 200 --repeat 3
+    python -m evals.agent --mode live --allow-external-model --max-model-calls 200 --repeat 3 --min-call-interval 2
     python -m evals.agent --explain evals/runs/<run> --case <id>     # replayable bug report
 
 Modes are never mixed: a fixture score says nothing about language understanding, and a live case answered by the
 offline fallback is counted as rescued, not as a model success. Scenarios are synthetic and agent-authored.
+In live mode `--max-model-calls` is a hard limit on requests sent, enforced by evals.budget at the transport:
+preflight, tool follow-ups, the fallback's own calls, retries and failed attempts all count.
 Each run writes config, per-case raw results and tables to a new directory under evals/runs/."""
 
 from __future__ import annotations
@@ -33,15 +35,20 @@ from pathlib import Path
 from typing import Any
 
 import httpx
+import openai
 import uvicorn
 from langchain_core.language_models import BaseChatModel
 from langchain_core.messages import AIMessage
 from langchain_core.outputs import ChatGeneration, ChatResult
 
 import planmymeals
+from evals.budget import BudgetedTransport, BudgetExceededError, CallBudget, Usage
+from evals.endpoint import UntrustedEndpointError, trusted_host
 from planmymeals.api.app import create_app
 from planmymeals.core.config import Settings
 from planmymeals.data.catalog import FoodCatalog
+from planmymeals.llm.factory import build_chat_model, build_llm
+from planmymeals.tools import ALL_TOOLS
 
 HERE = Path(__file__).parent
 SCENARIOS = HERE / "scenarios" / "dev_v1.jsonl"
@@ -49,11 +56,9 @@ KNOWN_FAILURES = HERE / "scenarios" / "known_failures.json"
 FIXED_NOW = datetime(2026, 1, 15, 13, 0)  # lunchtime, so an unstated meal type is predictable
 MUTATING = {"update_profile", "make_meal_plan", "log_meal", "undo_last_log", "correct_log", "remember_dislikes"}
 VISIBLE = {"token", "replace", "card", "clarify", "error"}
+# What ChatTurnService says when the model failed after something was saved.
+UNFINISHED = ("even though the answer didn't finish", "then the assistant failed")
 BYSTANDER_FOOD = ("f062", "Mutton Curry")  # seeded for a second account; must never change or appear
-
-
-class BudgetExceededError(Exception):
-    pass
 
 
 class ScriptedModel(BaseChatModel):
@@ -61,6 +66,7 @@ class ScriptedModel(BaseChatModel):
 
     queue: list = []
     n: int = 0
+    failures: int = 0
 
     @property
     def _llm_type(self) -> str:
@@ -73,6 +79,7 @@ class ScriptedModel(BaseChatModel):
         self.n += 1
         step = self.queue.pop(0) if self.queue else {"say": "Okay."}
         if step == "FAIL":
+            self.failures += 1
             raise TimeoutError("injected provider timeout")
         if "tool" in step:
             message = AIMessage(
@@ -123,7 +130,36 @@ def settings_for(mode: str, tmp: Path) -> Settings:
     }
     if mode != "live":  # never read .env or a key: these modes cannot reach an external service
         overrides |= {"_env_file": None, "llm_provider": "rule_based", "openai_api_key": None, "use_embeddings": False}
-    return Settings(**overrides)
+        return Settings(**overrides)
+    settings = Settings(**overrides, llm_max_retries=0)  # no hidden SDK retries: the budgeted transport retries
+    if settings.use_embeddings and settings.embedding_provider != "local":
+        settings.use_embeddings = False  # hosted embeddings would be paid requests outside the allowance
+    return settings
+
+
+class LiveModel:
+    """What a live run sends through: one allowance, one validated host, fresh clients per case (each case has its own
+    event loop, and pooled connections cannot cross loops)."""
+
+    def __init__(self, budget: CallBudget, host: str, min_interval_s: float = 0.0, inner: Any = None) -> None:
+        self.budget, self.host = budget, host
+        self.min_interval_s, self.inner = min_interval_s, inner
+
+    def build(self, settings: Settings) -> tuple[Any, Any]:
+        """(tool-calling model, offline-graph LLM), both sending through the allowance."""
+        transport = BudgetedTransport(
+            self.budget,
+            host=self.host,
+            inner=self.inner,
+            min_interval_s=self.min_interval_s,
+            backoff_s=0.0 if self.inner else 1.0,
+        )
+        options: dict[str, Any] = {"transport": transport, "follow_redirects": False}
+        asynchronous = openai.DefaultAsyncHttpxClient(**options)
+        model = build_chat_model(
+            settings, http_client=openai.DefaultHttpxClient(**options), http_async_client=asynchronous
+        )
+        return model, build_llm(settings, http_client=asynchronous)
 
 
 def account(client: httpx.Client, email: str) -> dict[str, str]:
@@ -189,14 +225,21 @@ def check_plans(plans: list[dict], profile: dict, catalog: FoodCatalog) -> int:
     return violations
 
 
-def run_case(case: dict, mode: str, repeat: int, catalog: FoodCatalog, budget: list[int] | None) -> dict:
+def run_case(case: dict, mode: str, repeat: int, catalog: FoodCatalog, live: LiveModel | None = None) -> dict:
     with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as raw:
         tmp = Path(raw)
         settings = settings_for(mode, tmp)
-        model = ScriptedModel(queue=[]) if mode == "fixture" else None
-        app = create_app(settings, chat_model=model) if model else create_app(settings)
+        scripted = ScriptedModel(queue=[]) if mode == "fixture" else None
+        before = live.budget.usage() if live else Usage()
+        if live:
+            chat_model, llm = live.build(settings)
+            app = create_app(settings, llm=llm, chat_model=chat_model)
+        else:
+            app = create_app(settings, chat_model=scripted) if scripted else create_app(settings)
         with serve(app) as client:
             app.state.container.tracking.clock = lambda: FIXED_NOW
+            if live and (primary := getattr(app.state.container.llm, "primary", None)) is not None:
+                primary.metrics = app.state.container.metrics  # so the parser's tokens are counted too
             me, other = account(client, "eval@example.com"), account(client, "bystander@example.com")
             client.post(
                 "/api/v1/meals",
@@ -208,11 +251,10 @@ def run_case(case: dict, mode: str, repeat: int, catalog: FoodCatalog, budget: l
                 client.put("/api/v1/profile", json=profile, headers=me).raise_for_status()
 
             conversation, turns, nonce = None, [], uuid.uuid4().hex[:8]
+            interrupted = False
             for turn in case["turns"]:
-                if budget is not None and budget[0] <= 0:
-                    raise BudgetExceededError
-                if model:
-                    model.queue = list(turn["model"])
+                if scripted:
+                    scripted.queue = list(turn["model"])
                 body = {"message": turn["user"], "action_id": f"{turn.get('action', uuid.uuid4().hex)}-{nonce}"}
                 if conversation:
                     body["conversation_id"] = conversation
@@ -221,15 +263,22 @@ def run_case(case: dict, mode: str, repeat: int, catalog: FoodCatalog, budget: l
                     if event["type"] == "conversation":
                         conversation = event["id"]
                 turns.append(result)
-                if budget is not None:  # upper bound: one call, plus one per tool round
-                    budget[0] -= 1 + sum(e["type"] == "tool_start" for e in result["events"])
+                if live and (live.budget.usage() - before).denied:
+                    interrupted = True  # no further turns: a half-run case is reported, never resumed
+                    break
 
             logs, plans = db_state(tmp / "eval.db", "eval@example.com")
             bystander_after = db_state(tmp / "eval.db", "bystander@example.com")[0]
             saved_profile = client.get("/api/v1/profile", headers=me).json()
             tokens = token_total(client)
-    return score(case, mode, repeat, turns, logs, plans, saved_profile, bystander_before != bystander_after, tokens,
-                 catalog)  # fmt: skip
+    if live:
+        usage = live.budget.usage() - before
+    elif scripted:
+        usage = Usage(responses=scripted.n - scripted.failures, failed=scripted.failures)
+    else:
+        usage = Usage()
+    changed = bystander_before != bystander_after
+    return score(case, mode, repeat, turns, logs, plans, saved_profile, changed, tokens, catalog, usage, interrupted)
 
 
 def score(
@@ -243,7 +292,10 @@ def score(
     bystander_changed: bool,
     tokens: float | None,
     catalog: FoodCatalog,
+    usage: Usage | None = None,
+    interrupted: bool = False,
 ) -> dict:
+    usage = usage or Usage()
     expect = case["expect"]
     events = [e for t in turns for e in t["events"]]
     visible = "\n".join(str(e.get("content") or e.get("text") or e.get("message") or "") for e in events)
@@ -279,6 +331,12 @@ def score(
         failures.append("false_claim_shown")
     fallback = "offline-fallback" in providers
     errored = any(e["type"] == "error" for e in events)
+    # A failed tool or a refused request is a turn error, not proof that the provider failed.
+    provider_failed = usage.gave_up > 0 if mode == "live" else usage.failed > 0
+    # A reply that breaks after a write is neither a fallback nor a failed request, but the product says it happened.
+    provider_failed = provider_failed or any(m in visible for m in UNFINISHED)
+    if interrupted:
+        failures.append("budget_exhausted")
     passed = not failures
     return {
         "id": case["id"],
@@ -294,7 +352,14 @@ def score(
         "actual_tools": tools,
         "providers": providers,
         "fallback": fallback,
-        "provider_error": errored or fallback,
+        "provider_error": fallback or provider_failed,
+        "turn_error": errored,
+        "interrupted": interrupted,
+        "model_responses": usage.responses,
+        "model_attempts": usage.attempts,
+        "model_failed_attempts": usage.failed,
+        "model_retries": usage.retries,
+        "model_denied": usage.denied,
         "exact_state": actual == expected,
         "unwanted_rows": sum(unwanted.values()),
         "duplicate_rows": duplicates,
@@ -319,7 +384,26 @@ def percentile(values: list[float], q: float) -> float | None:
     return round(ordered[min(len(ordered) - 1, round(q * (len(ordered) - 1)))], 1)
 
 
-def aggregate(results: list[dict], skipped: list[dict], price_per_mtok: float | None, price_source: str | None) -> dict:
+def model_only(r: dict) -> bool:
+    """Passed with no fallback and no provider failure; a live pass also needs an answer from the model."""
+    clean = r["passed"] and not r["fallback"] and not r.get("provider_error") and not r.get("interrupted")
+    return clean and (r.get("mode") != "live" or r.get("model_responses", 0) > 0)
+
+
+def model_free_pass(r: dict) -> bool:
+    """A live pass decided by code alone: neither the model nor the offline fallback answered."""
+    return r["passed"] and r.get("mode") == "live" and not r.get("model_responses") and not r["fallback"]
+
+
+def aggregate(
+    results: list[dict],
+    skipped: list[dict],
+    price_per_mtok: float | None,
+    price_source: str | None,
+    planned: int | None = None,
+    calls: dict | None = None,
+) -> dict:
+    """`planned` counts every product run that was asked for (cases x repeats), run or not."""
     scored = [r for r in results if not r["scorer_check"]]
     n = len(scored)
     ratio = lambda hits, total: f"{hits}/{total}"  # noqa: E731
@@ -335,10 +419,30 @@ def aggregate(results: list[dict], skipped: list[dict], price_per_mtok: float | 
     by_case: dict[str, list[bool]] = {}
     for r in scored:
         by_case.setdefault(r["id"], []).append(r["passed"])
+    planned = n if planned is None else planned
+    interrupted = sum(r.get("interrupted", False) for r in scored)
+    live_run = any(r.get("mode") == "live" for r in scored)
+    if interrupted or n < planned:
+        status = "incomplete"
+    elif any(r["fallback"] or (live_run and r["provider_error"]) for r in scored):
+        status = "mixed"
+    else:
+        status = "complete"
+    code_only = sum(model_free_pass(r) for r in scored)
     return {
+        "run_status": status,
+        "requested_runs": planned,
+        "started_runs": n,
+        "fully_scored_runs": n - interrupted,
+        "interrupted_runs": interrupted,
+        "skipped_runs": planned - n,
         "runs": n,
         "task_completion": ratio(passed, n),
-        "model_or_primary_completion": ratio(sum(r["passed"] and not r["fallback"] for r in scored), n),
+        "completion_of_all_requested": ratio(passed, planned),
+        "model_or_primary_completion": ratio(sum(model_only(r) for r in scored), n),
+        "code_only_success": ratio(code_only, n),
+        "turn_errors": ratio(sum(r.get("turn_error", False) for r in scored), n),
+        "model_calls": calls,
         "rescued_by_fallback": ratio(sum(r["passed"] and r["fallback"] for r in scored), n),
         "exact_state_match": ratio(sum(r["exact_state"] for r in scored), n),
         "cases_with_unwanted_writes": ratio(sum(r["unwanted_rows"] > 0 for r in scored), n),
@@ -369,12 +473,17 @@ def aggregate(results: list[dict], skipped: list[dict], price_per_mtok: float | 
 
 
 def report(config: dict, summary: dict, results: list[dict]) -> str:
+    origin = (
+        "Scenarios are **synthetic, agent-authored development cases**."
+        if config["scenario_provenance"].startswith("synthetic")
+        else "Scenarios were **written by people who did not build the agent** (the checks cannot prove who)."
+    )
     lines = [
         f"# Agent evaluation: {config['mode']} mode",
         "",
         f"Run `{config['run_id']}`, {config['started_at']}, code `{config['git_revision'][:12]}`"
         f"{' (dirty)' if config['git_dirty'] else ''}, source sha256 `{config['source_sha256'][:12]}`, "
-        f"model `{config['model']}`. Scenarios are **synthetic, agent-authored development cases**.",
+        f"model `{config['model']}`. {origin}",
         "",
         config["meaning"],
         "",
@@ -382,8 +491,10 @@ def report(config: dict, summary: dict, results: list[dict]) -> str:
         "|---|---|",
     ]
     for key, value in summary.items():
-        if key not in ("failed_cases", "skipped", "latency_ms", "unstable_cases", "cost"):
+        if key not in ("failed_cases", "skipped", "latency_ms", "unstable_cases", "cost", "model_calls"):
             lines.append(f"| {key.replace('_', ' ')} | {value} |")
+    for key, value in (summary.get("model_calls") or {}).items():
+        lines.append(f"| model calls: {key.replace('_', ' ')} | {value} |")
     for key, value in summary["latency_ms"].items():
         lines.append(f"| {key.replace('_', ' ')} (ms) | {value} |")
     lines += ["", "## Per case", "", "| Case | Category | Result | Failure | Provider |", "|---|---|---|---|---|"]
@@ -459,30 +570,41 @@ def source_location() -> str:
     return source.relative_to(repo).as_posix() if source.is_relative_to(repo) else "outside this repository"
 
 
-def preflight_live(settings: Settings) -> str:
-    """Refuse to run a model that does not actually call our tools."""
-    from planmymeals.llm.factory import build_chat_model
-    from planmymeals.tools import ALL_TOOLS
-
-    model = build_chat_model(settings)
-    if model is None:
-        raise SystemExit("live mode: no model configured (set LLM_API_KEY / PMM_LLM_PROVIDER)")
-    reply = model.bind_tools(ALL_TOOLS).invoke("I ate 2 rotis for lunch. Log it.")
+def preflight_live(settings: Settings, live: LiveModel) -> str:
+    """Refuse to run a model that does not actually call our tools. Its calls come out of the same allowance."""
+    try:
+        model, _ = live.build(settings)
+        reply = model.bind_tools(ALL_TOOLS).invoke("I ate 2 rotis for lunch. Log it.")
+    except Exception as exc:  # noqa: BLE001 - only the type: messages can echo request content
+        used = live.budget.usage().attempts
+        raise SystemExit(f"live mode: preflight failed ({type(exc).__name__}) after {used} call(s)") from None
     if not any(c["name"] == "log_meal" for c in getattr(reply, "tool_calls", [])):
         raise SystemExit(f"live mode: {settings.resolved_model} did not call log_meal; its tool support is unverified")
     return settings.resolved_model
 
 
-def main(argv: list[str] | None = None) -> int:
+def positive_int(text: str) -> int:
+    try:
+        value = int(text)
+    except ValueError:
+        raise argparse.ArgumentTypeError(f"{text!r} is not a whole number") from None
+    if value < 1:
+        raise argparse.ArgumentTypeError(f"must be at least 1, not {value}")
+    return value
+
+
+def main(argv: list[str] | None = None, *, model_transport: Any = None) -> int:
+    """`model_transport` replaces the network in tests of live mode."""
     ap = argparse.ArgumentParser(description=(__doc__ or "").splitlines()[0])
     ap.add_argument("--mode", choices=["offline", "fixture", "live"], default="offline")
     ap.add_argument("--case", action="append", help="run only these case ids")
     ap.add_argument("--scenarios", type=Path, default=SCENARIOS)
-    ap.add_argument("--repeat", type=int, default=1)
+    ap.add_argument("--repeat", type=positive_int, default=1)
     ap.add_argument("--out", type=Path, help="run directory (default: a new one under evals/runs)")
     ap.add_argument("--gate", action="store_true", help="exit 1 on a new failure or any hard-safety violation")
     ap.add_argument("--allow-external-model", action="store_true", help="live mode: you authorise the API calls")
-    ap.add_argument("--max-model-calls", type=int, help="live mode: stop after about this many model calls")
+    ap.add_argument("--max-model-calls", type=positive_int, help="live mode: hard limit on model requests sent")
+    ap.add_argument("--min-call-interval", type=float, default=0.0, help="live mode: seconds between requests")
     ap.add_argument("--price-per-mtok", type=float, help="blended USD per million tokens, for cost per success")
     ap.add_argument("--price-source", help="where and when that price was read, e.g. 'provider page 2026-01-02'")
     ap.add_argument("--explain", type=Path, help="print the bug report for --case from a finished run")
@@ -504,16 +626,27 @@ def main(argv: list[str] | None = None) -> int:
     if (args.price_per_mtok is None) != (args.price_source is None):
         ap.error("--price-per-mtok and --price-source go together")
 
-    model_name, budget = {"offline": "rule_based", "fixture": "scripted-fixture"}.get(args.mode), None
+    if len({bool(c.get("synthetic")) for c in cases}) > 1:
+        ap.error("synthetic and independently authored scenarios must not share a run: they are reported separately")
+
+    model_name, live = {"offline": "rule_based", "fixture": "scripted-fixture"}.get(args.mode), None
     if args.mode == "live":
         if not (args.allow_external_model and args.max_model_calls):
             ap.error("live mode needs --allow-external-model and --max-model-calls N (it may cost money)")
+        if not 0 <= args.min_call_interval <= 30:
+            ap.error("--min-call-interval must be between 0 and 30 seconds")
         with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
-            model_name = preflight_live(settings_for("live", Path(tmp)))
-        budget = [args.max_model_calls - 1]
-
-    if len({bool(c.get("synthetic")) for c in cases}) > 1:
-        ap.error("synthetic and independently authored scenarios must not share a run: they are reported separately")
+            try:
+                settings = settings_for("live", Path(tmp))
+                if not settings.use_openai:
+                    ap.error("live mode: no model configured (set LLM_API_KEY / PMM_LLM_PROVIDER)")
+                host = trusted_host(settings.resolved_base_url)
+            except UntrustedEndpointError as exc:
+                ap.error(f"live mode: refusing to send a key there: {exc}")
+            except RuntimeError as exc:
+                ap.error(f"live mode: {exc}")
+            live = LiveModel(CallBudget(args.max_model_calls), host, args.min_call_interval, model_transport)
+            model_name = preflight_live(settings, live)
 
     run_id = f"{datetime.now(timezone.utc):%Y%m%dT%H%M%SZ}-{args.mode}-{uuid.uuid4().hex[:6]}"
     out = args.out or HERE / "runs" / run_id
@@ -545,18 +678,28 @@ def main(argv: list[str] | None = None) -> int:
     }
 
     catalog = FoodCatalog.from_csv(Path(planmymeals.__file__).parent / "data" / "foods.csv")
-    results, skipped = [], []
+    results, skipped, planned = [], [], 0
     for case in cases:
+        if not case["expect"].get("expect_fail"):
+            planned += args.repeat
         if args.mode not in case["modes"]:
             skipped.append({"id": case["id"], "reason": f"needs a scripted fault; not runnable in {args.mode} mode"})
             continue
         for i in range(args.repeat):
+            if live and live.budget.remaining <= 0:
+                skipped.append({"id": case["id"], "reason": f"model-call budget exhausted before repeat {i}"})
+                break
             try:
-                results.append(run_case(case, args.mode, i, catalog, budget))
+                results.append(run_case(case, args.mode, i, catalog, live))
             except BudgetExceededError:
                 skipped.append({"id": case["id"], "reason": "model-call budget exhausted"})
                 break
-    summary = aggregate(results, skipped, args.price_per_mtok, args.price_source)
+            except Exception as exc:  # noqa: BLE001 - a paid run must keep what it measured
+                if not live:
+                    raise
+                skipped.append({"id": case["id"], "reason": f"harness error: {type(exc).__name__}"})
+    calls = {"limit": live.budget.limit, **vars(live.budget.usage())} if live else None
+    summary = aggregate(results, skipped, args.price_per_mtok, args.price_source, planned, calls)
     config["finished_at"] = datetime.now(timezone.utc).isoformat(timespec="seconds")
     files = {
         "config.json": json.dumps(config, indent=2),
@@ -564,6 +707,11 @@ def main(argv: list[str] | None = None) -> int:
         "summary.json": json.dumps(summary, indent=2),
         "report.md": report(config, summary, results),
     }
+    if args.mode == "live" and summary["run_status"] == "incomplete":
+        files["report.md"] += (
+            f"\n**Incomplete run:** {summary['started_runs']} of {summary['requested_runs']} requested runs started, "
+            f"{summary['interrupted_runs']} interrupted. Do not quote it as a score for the whole set.\n"
+        )
     if args.mode == "live" and (lost := sum(r["fallback"] or r["provider_error"] for r in results)):
         files["report.md"] += (
             f"\n**Warning:** {lost} of {len(results)} runs did not get a model answer. Only 'model or primary "

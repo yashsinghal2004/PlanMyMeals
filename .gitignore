@@ -48,6 +48,7 @@ models/
 # local progress notes and the task prompt: never commit
 .local/
 02_PlanMyMeals.md
+02_PlanMyMeals_Final.md
 # Generated agent-evaluation runs (committed evidence lives in backend/evals/reports/)
 backend/evals/runs/
 backend/agent-runs/

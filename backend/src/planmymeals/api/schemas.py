@@ -9,6 +9,7 @@ from planmymeals.domain.models import (
     ActivityLevel,
     Allergen,
     Diet,
+    FoodItem,
     GoalType,
     Macros,
     MealType,
@@ -68,3 +69,28 @@ class FoodOut(BaseModel):
     allergens: list[Allergen]
     macros: Macros
     match: float | None = None
+    # Provenance, so a client never has to read an empty allergen list as "safe". Values are always per serving.
+    serving_g: float | None = None
+    serving_basis: Literal["per_serving"] = "per_serving"
+    source: str = "bundled sample values (uncited)"
+    verification: Literal["sample", "verified"] = "sample"
+    allergen_status: Literal["declared", "unknown"] = Field(
+        "declared", description='"declared": the source lists these (possibly none). "unknown": nothing can be assumed'
+    )
+
+    @classmethod
+    def of(cls, food: FoodItem, match: float | None = None) -> FoodOut:
+        return cls(
+            id=food.id,
+            name=food.name,
+            serving=food.serving,
+            category=food.category,
+            diet=food.diet,
+            allergens=sorted(food.allergens),
+            macros=food.macros,
+            match=match,
+            serving_g=food.serving_g,
+            source=food.source,
+            verification="verified" if food.verified else "sample",
+            allergen_status="declared" if food.allergens_known else "unknown",
+        )
