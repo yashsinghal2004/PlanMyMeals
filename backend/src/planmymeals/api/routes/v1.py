@@ -138,7 +138,8 @@ async def get_conversation(conversation_id: str, user_id: UserDep, c: ContainerD
     info = await c.chat_store.info(user_id, conversation_id)
     if info is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Conversation not found")
-    return {**info, "messages": await c.chat_store.messages(user_id, conversation_id)}
+    messages = await c.chat_store.messages(user_id, conversation_id)
+    return {**info, "messages": messages, "question": await c.turns.pending_question(user_id, conversation_id)}
 
 
 @router.patch("/conversations/{conversation_id}", tags=["chat"])
@@ -277,16 +278,7 @@ async def latest_plan(user_id: UserDep, c: ContainerDep) -> dict:
 
 # ---------------------------------------------------------------- foods
 def _food_out(food: FoodItem, match: float | None = None) -> FoodOut:
-    return FoodOut(
-        id=food.id,
-        name=food.name,
-        serving=food.serving,
-        category=food.category,
-        diet=food.diet,
-        allergens=sorted(food.allergens),
-        macros=food.macros,
-        match=match,
-    )
+    return FoodOut.of(food, match)
 
 
 @router.get("/foods/recent", response_model=list[FoodOut], tags=["foods"])

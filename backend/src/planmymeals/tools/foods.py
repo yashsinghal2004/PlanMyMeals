@@ -1,4 +1,4 @@
-"""Food facts, comparisons and suggestions, all from the verified catalogue."""
+"""Food facts, comparisons and suggestions, all from the catalogue."""
 
 from __future__ import annotations
 
@@ -13,8 +13,7 @@ from planmymeals.retrieval.hybrid import resolve
 from planmymeals.tools._common import not_found, refuse, reply
 
 _MISSING = (
-    "I couldn't find \"{q}\" in my verified food catalogue, so I won't guess its nutrition. "
-    "Try a simpler or more common name."
+    "I couldn't find \"{q}\" in my food catalogue, so I won't guess its nutrition. Try a simpler or more common name."
 )
 
 
@@ -33,7 +32,9 @@ async def food_info(query: str) -> str:
     flags = []
     if clash := sorted(a.value for a in food.allergens & set(profile.allergies)):
         flags.append(f"it contains {', '.join(clash)}, which is on your allergy list.")
-    if not food.is_allowed(profile.diet, set(profile.allergies)) and not clash:
+    if profile.allergies and not food.allergens_known:
+        flags.append("its allergens are unknown, so I can't say it is safe for your allergies.")
+    elif not food.is_allowed(profile.diet, set(profile.allergies)) and not clash:
         flags.append(f"it isn't {profile.diet.value}.")
     text = view.food_info_text(food, flags)
     if profile.is_complete:
@@ -46,6 +47,8 @@ async def food_info(query: str) -> str:
             "name": food.name,
             "diet": str(food.diet),
             "allergens": sorted(a.value for a in food.allergens),
+            "allergen_status": "declared" if food.allergens_known else "unknown",
+            "verified": food.verified,
         },
         fits_user=food.is_allowed(profile.diet, set(profile.allergies)),
     )
@@ -59,7 +62,7 @@ async def compare_foods(food_a: str, food_b: str) -> str:
     for q in (food_a, food_b):
         found = resolve(await d.retriever.search(q, k=4))
         if not_found(found):
-            return refuse(f"I couldn't find \"{q}\" in my verified food catalogue, so I can't compare it.")
+            return refuse(f"I couldn't find \"{q}\" in my food catalogue, so I can't compare it.")
         if found.status == "ambiguous":
             return reply(view.food_options_text(q, [h.food for h in found.hits[:4]]), ambiguous=True)
         foods.append(found.best.food)  # type: ignore[union-attr]

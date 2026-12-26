@@ -93,8 +93,8 @@ Four kinds of evidence, never mixed:
 
 | Kind | Status | Where |
 |---|---|---|
-| Deterministic scripted-model scenarios (tests the plumbing, not language skill) | run | `backend/evals/reports/fixture_current` |
-| Offline rule-based assistant | run | `backend/evals/reports/offline_current` |
+| Deterministic scripted-model scenarios (tests the plumbing, not language skill) | run | `backend/evals/reports/fixture_2026-12-25` |
+| Offline rule-based assistant | run | `backend/evals/reports/offline_2026-12-25` |
 | Real tool-calling model (`openai/gpt-oss-120b` via Groq) | full run once: 35/38. Full re-run after fixes **failed to measure**; two cases rechecked | `reports/live_before_fix`, `reports/live_after_fix`, `reports/live_recheck` |
 | Independently authored scenarios / real users | **pending: none collected** | [pilot guide](pilot/GUIDE.md) |
 
@@ -114,8 +114,17 @@ set). Every run directory holds `config.json` (revision, dirty flag, source and 
 "Before" is the working tree as it stood before this work (revision `f9f1cd9` plus uncommitted changes), in
 `reports/offline_baseline_f9f1cd9_worktree`. Error breakdown of its 9 failures: Hinglish reports 3, verb-less Hindi 1,
 clarification abandoned by a new message 1, chat correction 2, retried action 2. One still fails: `alias-chawal`
-("chawal and daal for dinner" has no verb, so it is not treated as a report). **The Hinglish parser was written after
+("chawal and daal for dinner"; see [asking before saving](#asking-before-saving)). **The Hinglish parser was written after
 seeing those cases fail**, so this is a regression result, not evidence of generalisation.
+
+### Asking before saving
+
+"chawal and daal for dinner" has no verb, and "daal" names one of several dals. The offline assistant now saves nothing,
+asks about each item (offering Dal Tadka, Dal Makhani and Moong Dal for "daal"), and writes each pick once. Requests,
+questions, negations and lists with an unknown food are not treated as food lists. The original `alias-chawal` label
+expects an immediate save and still fails; it was not changed. `evals/scenarios/dev_v2_clarify.jsonl` scores the
+multi-turn behaviour (9/9 in `reports/offline_clarify_2026-12-25`). This covers the offline path only: a tool-calling
+model still resolves "daal" through the catalogue alias.
 
 ### One targeted fix (scripted model, identical 43 cases)
 
@@ -156,20 +165,43 @@ python -m evals.demo                                        # the failure timeli
 python -m evals.agent --mode offline --case hinglish-anda   # one named case
 python -m evals.agent --mode offline --gate                 # offline suite
 python -m evals.agent --mode fixture --gate                 # scripted-model suite
-python -m evals.agent --explain evals/reports/offline_current --case alias-chawal   # replayable bug report
+python -m evals.agent --explain evals/reports/offline_2026-12-25 --case alias-chawal   # replayable bug report
 python -m evals.agent --mode fixture --case meta-wrong-action   # the scorer catches a parse-ok, action-wrong case
 python -m evals.run --out /tmp/bench                        # retrieval/extraction/planner, published files untouched
 ```
 
-**Real model (costs money or needs a local server).** Set the model in `backend/.env` (`LLM_API_KEY`,
-`PMM_LLM_PROVIDER`, `PMM_LLM_MODEL`, and `PMM_LLM_BASE_URL` for a local OpenAI-compatible server), then:
+### Real model (optional, costs money or needs a local server)
 
-```bash
-python -m evals.agent --mode live --allow-external-model --max-model-calls 200 --repeat 3
+Not run for this change. It needs explicit approval of the endpoint, the data (the synthetic development set only) and
+the maximum number of requests. To match the earlier run, use the same provider and model, the whole fixed set and a
+new run directory (the default). In `backend/.env` or the shell:
+
+```
+PMM_LLM_PROVIDER=openai
+PMM_LLM_BASE_URL=https://api.groq.com/openai/v1
+PMM_LLM_MODEL=openai/gpt-oss-120b
+LLM_API_KEY=<your key>
 ```
 
-It first checks that the model really calls `log_meal`, and stops if not. Add `--price-per-mtok` with `--price-source`
-for cost per successful task. The call cap is approximate (checked between turns).
+```bash
+cd backend
+python -m evals.agent --mode live --allow-external-model --max-model-calls 200 --min-call-interval 20
+```
+
+- **Size.** 38 cases, 52 user turns plus one preflight; a turn usually takes two requests. The earlier run used 444,792
+  tokens, so check your account's per-minute and daily token limits first and raise the interval if needed.
+- **Limit.** `--max-model-calls` is exact: it is enforced where requests leave (`evals/budget.py`) and counts preflight,
+  tool follow-ups, the offline fallback's own calls, retries and failures. Retries happen only for timeouts,
+  connection errors, 429 and 5xx, at most twice, and never re-run a tool that already wrote.
+- **Endpoint.** The key is only sent to HTTPS hosts in `evals/endpoint.py` (or a loopback server). Add your own with
+  `PMM_EVAL_ALLOWED_HOSTS`. Redirects are refused.
+- **Reading the result.** `run_status` is `complete`, `mixed` (some fallback or provider error) or `incomplete`
+  (budget or skipped cases; the five scripted-fault cases are always skipped live, so expect `incomplete`). Quote
+  `model_or_primary_completion` together with `completion_of_all_requested`.
+- **Cost** is reported only with `--price-per-mtok` and a dated `--price-source`. Partial failures stay in the output.
+- In GitHub, set the variable `EVAL_LLM_BASE_URL` and the secret `EVAL_LLM_API_KEY`, then run the manual workflow.
+
+**Independent scenarios** need separate consent from their authors before they are sent to any provider.
 
 ## Reviewer checklist (about 5 minutes, after `pip install -e ".[dev]"`)
 
@@ -177,7 +209,7 @@ for cost per successful task. The call cap is approximate (checked between turns
 2. Read `tests/test_reliability.py::test_concurrent_duplicates_write_once`, the retry test.
 3. `python -m evals.agent --mode offline --gate` reproduces the task score and names the one known failure.
 4. `python -m evals.trace_check` shows turn, model, database write and verification in one trace, without user text.
-5. Open `evals/reports/offline_current/config.json` and compare its hashes with yours.
+5. Open `evals/reports/offline_2026-12-25/config.json` and compare its hashes with yours.
 6. Not verified: the whole suite against a model on the latest prompt, any real user, any verified nutrition data, more than one API replica.
 
 ## Short demo script (web app, fictitious data)
@@ -212,7 +244,7 @@ for cost per successful task. The call cap is approximate (checked between turns
 | **Client action id + receipt in the write transaction** (chosen) | survives restarts and lost responses; costs two tables and a client change |
 
 Measured: the retried-action scenarios fail before and pass after; concurrent sends leave one row.
-**Revisit** when running more than one API replica (cross-process behaviour on PostgreSQL is untested) or when action
+**Revisit** when running more than one API replica (two app instances sharing one PostgreSQL 16 database passed `tests/test_database_concurrency.py` on 2026-12-25; separate machines and load are untested) or when action
 and receipt tables grow large enough to need expiry.
 
 **Reproduce this one yourself:** delete the receipt lookup in `TrackingService._write`, run

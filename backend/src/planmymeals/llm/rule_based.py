@@ -351,6 +351,37 @@ def _from_hinglish(text: str) -> str | None:
     return f"I had {' '.join(words)}{suffix}{when}"
 
 
+# "chawal and daal for dinner": a list of food and a meal, no verb. It may report a meal or ask about one.
+_BARE_MEAL = re.compile(
+    r"^(?P<rest>[^?]{2,80}?)\s+(?:for|at)\s+(?P<meal>breakfast|lunch|dinner|snacks?)(?:\s+(?P<day>today|yesterday))?"
+    r"\s*[.!]*$",
+    _I,
+)
+_NOT_A_BARE_LIST = re.compile(
+    r"\b(?:i|you|we|my|me|want|need|make|give|suggest|recommend|plan|recipe|ideas?|options?|something|anything|will|"
+    r"would|might|may|maybe|planning|going|tomorrow|cook|order|buy|add|log|remove|delete|cancel|skip|please|or|no|"
+    r"without)\b",
+    _I,
+)
+
+
+def bare_meal(text: str) -> tuple[list[MealItemExtract], bool] | None:
+    """(items, was it yesterday) for a verb-less "X and Y for dinner". The caller must confirm before saving."""
+    m = _BARE_MEAL.match(text.strip())
+    if not m or _QUESTION_START.search(text) or _NEGATED.search(text) or _HINGLISH_NOT_A_REPORT.search(text):
+        return None
+    rest = m.group("rest")
+    if _NOT_A_BARE_LIST.search(rest):
+        return None
+    word = m.group("meal").lower()
+    meal = MealType.SNACK if word.startswith("snack") else MealType(word)
+    parsed = [_parse_chunk(chunk) for chunk in _SPLIT.split(rest)]
+    items = [MealItemExtract(name=p[0], quantity=p[1], unit=p[2], meal_type=meal) for p in parsed if p]
+    if not items or len(items) != len(parsed):
+        return None
+    return items, (m.group("day") or "").lower() == "yesterday"
+
+
 def _num(token: str) -> float:
     token = token.lower()
     if token in _NUM_WORDS:

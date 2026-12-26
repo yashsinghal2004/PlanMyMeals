@@ -7,6 +7,8 @@ look better.
 | Check | Flagged |
 |---|---|
 | Indian dishes audited | 59 of 120 foods |
+| dishes with a cited source checked against it | 0 |
+| dishes whose allergen status is unknown | 0 |
 | a dish's own serving does not convert to one serving | 0 |
 | stated kcal differs from 4P+4C+9F by more than 20% | 0 |
 | name suggests an allergen that is not listed | 0 |
@@ -19,69 +21,71 @@ look better.
 
 No allergen listed: Idli, Plain Dosa, Masala Dosa, Sambar, Moong Dal Chilla, Besan Chilla, Dal Tadka, Rajma Masala, Chana Masala, Moong Dal, Sprouts Salad, Steamed Rice, Jeera Rice, Vegetable Pulao, Bajra Roti, Jowar Roti, Chicken Curry, Mutton Curry, Aloo Gobi, Bhindi Masala, Baingan Bharta, Mixed Vegetable Curry, Palak Sabzi, Roasted Chana, Makhana, Coconut Water, Rasam.
 
-## Portion assumptions (unverified)
+## Portion assumptions and provenance
 
-| Dish | Serving | Grams |
-|---|---|---|
-| Plain Roti | 1 roti | 40 |
-| Plain Paratha | 1 paratha | 80 |
-| Aloo Paratha | 1 paratha | 120 |
-| Idli | 2 idlis | 100 |
-| Plain Dosa | 1 dosa | 90 |
-| Masala Dosa | 1 dosa | 200 |
-| Sambar | 1 bowl | 200 |
-| Poha | 1 plate | 150 |
-| Upma | 1 bowl | 200 |
-| Moong Dal Chilla | 2 pieces | 120 |
-| Besan Chilla | 2 pieces | 120 |
-| Masala Omelette | 2 eggs | 120 |
-| Egg Curry | 1 bowl | 250 |
-| Curd | 1 bowl | 150 |
-| Paneer | 100 g | 100 |
-| Paneer Bhurji | 1 bowl | 150 |
-| Palak Paneer | 1 bowl | 200 |
-| Paneer Butter Masala | 1 bowl | 200 |
-| Dal Tadka | 1 bowl | 200 |
-| Dal Makhani | 1 bowl | 200 |
-| Rajma Masala | 1 bowl | 200 |
-| Chana Masala | 1 bowl | 200 |
-| Moong Dal | 1 bowl | 200 |
-| Sprouts Salad | 1 bowl | 150 |
-| Steamed Rice | 1 cup cooked | 150 |
-| Jeera Rice | 1 cup | 150 |
-| Vegetable Pulao | 1 plate | 250 |
-| Vegetable Biryani | 1 plate | 300 |
-| Chicken Biryani | 1 plate | 300 |
-| Khichdi | 1 bowl | 250 |
-| Curd Rice | 1 bowl | 250 |
-| Naan | 1 naan | 90 |
-| Bajra Roti | 1 roti | 50 |
-| Jowar Roti | 1 roti | 45 |
-| Chicken Curry | 1 bowl | 250 |
-| Tandoori Chicken | 2 pieces | 200 |
-| Butter Chicken | 1 bowl | 250 |
-| Chicken Tikka | 6 pieces | 150 |
-| Fish Curry | 1 bowl | 250 |
-| Prawn Masala | 1 bowl | 200 |
-| Mutton Curry | 1 bowl | 250 |
-| Aloo Gobi | 1 bowl | 200 |
-| Bhindi Masala | 1 bowl | 150 |
-| Baingan Bharta | 1 bowl | 200 |
-| Mixed Vegetable Curry | 1 bowl | 200 |
-| Palak Sabzi | 1 bowl | 150 |
-| Cucumber Raita | 1 bowl | 120 |
-| Roasted Chana | 1 handful | 30 |
-| Makhana | 1 cup roasted | 30 |
-| Samosa | 1 piece | 80 |
-| Dhokla | 3 pieces | 100 |
-| Masala Chai | 1 cup | 150 |
-| Coconut Water | 1 glass | 240 |
-| Sweet Lassi | 1 glass | 250 |
-| Buttermilk | 1 glass | 250 |
-| Methi Thepla | 2 pieces | 80 |
-| Pav Bhaji | 1 plate | 300 |
-| Rasam | 1 bowl | 200 |
-| Lemon Rice | 1 plate | 200 |
+Nutrient values are per serving.
+
+| Dish | Serving | Grams | Source | Status |
+|---|---|---|---|---|
+| Plain Roti | 1 roti | 40 | bundled sample values (uncited) | unverified |
+| Plain Paratha | 1 paratha | 80 | bundled sample values (uncited) | unverified |
+| Aloo Paratha | 1 paratha | 120 | bundled sample values (uncited) | unverified |
+| Idli | 2 idlis | 100 | bundled sample values (uncited) | unverified |
+| Plain Dosa | 1 dosa | 90 | bundled sample values (uncited) | unverified |
+| Masala Dosa | 1 dosa | 200 | bundled sample values (uncited) | unverified |
+| Sambar | 1 bowl | 200 | bundled sample values (uncited) | unverified |
+| Poha | 1 plate | 150 | bundled sample values (uncited) | unverified |
+| Upma | 1 bowl | 200 | bundled sample values (uncited) | unverified |
+| Moong Dal Chilla | 2 pieces | 120 | bundled sample values (uncited) | unverified |
+| Besan Chilla | 2 pieces | 120 | bundled sample values (uncited) | unverified |
+| Masala Omelette | 2 eggs | 120 | bundled sample values (uncited) | unverified |
+| Egg Curry | 1 bowl | 250 | bundled sample values (uncited) | unverified |
+| Curd | 1 bowl | 150 | bundled sample values (uncited) | unverified |
+| Paneer | 100 g | 100 | bundled sample values (uncited) | unverified |
+| Paneer Bhurji | 1 bowl | 150 | bundled sample values (uncited) | unverified |
+| Palak Paneer | 1 bowl | 200 | bundled sample values (uncited) | unverified |
+| Paneer Butter Masala | 1 bowl | 200 | bundled sample values (uncited) | unverified |
+| Dal Tadka | 1 bowl | 200 | bundled sample values (uncited) | unverified |
+| Dal Makhani | 1 bowl | 200 | bundled sample values (uncited) | unverified |
+| Rajma Masala | 1 bowl | 200 | bundled sample values (uncited) | unverified |
+| Chana Masala | 1 bowl | 200 | bundled sample values (uncited) | unverified |
+| Moong Dal | 1 bowl | 200 | bundled sample values (uncited) | unverified |
+| Sprouts Salad | 1 bowl | 150 | bundled sample values (uncited) | unverified |
+| Steamed Rice | 1 cup cooked | 150 | bundled sample values (uncited) | unverified |
+| Jeera Rice | 1 cup | 150 | bundled sample values (uncited) | unverified |
+| Vegetable Pulao | 1 plate | 250 | bundled sample values (uncited) | unverified |
+| Vegetable Biryani | 1 plate | 300 | bundled sample values (uncited) | unverified |
+| Chicken Biryani | 1 plate | 300 | bundled sample values (uncited) | unverified |
+| Khichdi | 1 bowl | 250 | bundled sample values (uncited) | unverified |
+| Curd Rice | 1 bowl | 250 | bundled sample values (uncited) | unverified |
+| Naan | 1 naan | 90 | bundled sample values (uncited) | unverified |
+| Bajra Roti | 1 roti | 50 | bundled sample values (uncited) | unverified |
+| Jowar Roti | 1 roti | 45 | bundled sample values (uncited) | unverified |
+| Chicken Curry | 1 bowl | 250 | bundled sample values (uncited) | unverified |
+| Tandoori Chicken | 2 pieces | 200 | bundled sample values (uncited) | unverified |
+| Butter Chicken | 1 bowl | 250 | bundled sample values (uncited) | unverified |
+| Chicken Tikka | 6 pieces | 150 | bundled sample values (uncited) | unverified |
+| Fish Curry | 1 bowl | 250 | bundled sample values (uncited) | unverified |
+| Prawn Masala | 1 bowl | 200 | bundled sample values (uncited) | unverified |
+| Mutton Curry | 1 bowl | 250 | bundled sample values (uncited) | unverified |
+| Aloo Gobi | 1 bowl | 200 | bundled sample values (uncited) | unverified |
+| Bhindi Masala | 1 bowl | 150 | bundled sample values (uncited) | unverified |
+| Baingan Bharta | 1 bowl | 200 | bundled sample values (uncited) | unverified |
+| Mixed Vegetable Curry | 1 bowl | 200 | bundled sample values (uncited) | unverified |
+| Palak Sabzi | 1 bowl | 150 | bundled sample values (uncited) | unverified |
+| Cucumber Raita | 1 bowl | 120 | bundled sample values (uncited) | unverified |
+| Roasted Chana | 1 handful | 30 | bundled sample values (uncited) | unverified |
+| Makhana | 1 cup roasted | 30 | bundled sample values (uncited) | unverified |
+| Samosa | 1 piece | 80 | bundled sample values (uncited) | unverified |
+| Dhokla | 3 pieces | 100 | bundled sample values (uncited) | unverified |
+| Masala Chai | 1 cup | 150 | bundled sample values (uncited) | unverified |
+| Coconut Water | 1 glass | 240 | bundled sample values (uncited) | unverified |
+| Sweet Lassi | 1 glass | 250 | bundled sample values (uncited) | unverified |
+| Buttermilk | 1 glass | 250 | bundled sample values (uncited) | unverified |
+| Methi Thepla | 2 pieces | 80 | bundled sample values (uncited) | unverified |
+| Pav Bhaji | 1 plate | 300 | bundled sample values (uncited) | unverified |
+| Rasam | 1 bowl | 200 | bundled sample values (uncited) | unverified |
+| Lemon Rice | 1 plate | 200 | bundled sample values (uncited) | unverified |
 
 ## What an everyday word does
 

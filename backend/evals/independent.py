@@ -35,7 +35,11 @@ def _norm(text: str) -> str:
 
 
 def dev_turns() -> list[str]:
-    rows = (HERE / "scenarios" / "dev_v1.jsonl").read_text(encoding="utf-8").splitlines()
+    rows = [
+        line
+        for path in sorted((HERE / "scenarios").glob("dev_*.jsonl"))
+        for line in path.read_text(encoding="utf-8").splitlines()
+    ]
     return [_norm(t["user"]) for line in rows if line.strip() for t in json.loads(line)["turns"] if len(t["user"]) > 8]
 
 
@@ -107,9 +111,11 @@ def freeze(path: Path, out: Path) -> list[str]:
                if not c["reviewer"] or c["reviewer"].lower() == c["author"].lower()]  # fmt: skip
     if not MIN_ROWS <= len(cases) <= MAX_ROWS:
         errors.append(f"{len(cases)} valid rows; a frozen set needs {MIN_ROWS}-{MAX_ROWS}")
+    if out.exists():
+        errors.append(f"{out} already exists: a frozen set is never rewritten, choose a new directory")
     if errors:
         return errors
-    out.mkdir(parents=True, exist_ok=False)  # a frozen set is never rewritten
+    out.mkdir(parents=True, exist_ok=False)
     body = "".join(json.dumps(c) + "\n" for c in cases)
     (out / "scenarios.jsonl").write_text(body, encoding="utf-8", newline="\n")
     lock = {"cases": len(cases), "sha256": hashlib.sha256(body.encode()).hexdigest()}

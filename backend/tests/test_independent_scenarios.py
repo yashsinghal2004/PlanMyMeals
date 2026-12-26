@@ -64,3 +64,24 @@ def test_a_frozen_set_that_was_edited_is_refused(tmp_path):
     assert frozen_set_error(scenarios) is None
     scenarios.write_text('{"id": "b"}\n', encoding="utf-8", newline="\n")
     assert "changed after it was frozen" in frozen_set_error(scenarios)
+
+
+def test_a_second_freeze_into_the_same_place_is_refused_and_changes_nothing(tmp_path):
+    out, rows = tmp_path / "frozen", [row(i) for i in range(20)]
+    assert freeze(write(tmp_path, rows), out) == []
+    before = (out / "scenarios.jsonl").read_bytes()
+    assert any("never rewritten" in e for e in freeze(write(tmp_path, [row(i + 50) for i in range(20)]), out))
+    assert (out / "scenarios.jsonl").read_bytes() == before
+
+
+def test_rows_must_be_deidentified_and_not_paraphrase_each_other(tmp_path):
+    rows = [row(0, deidentified="no"), row(1), row(2, turn1=words(1) + "!")]
+    cases, errors = parse(write(tmp_path, rows))
+    assert [c["id"] for c in cases] == ["x1"]
+    assert any("deidentified must be yes" in e for e in errors)
+    assert any("near-duplicate of a turn in line 3" in e for e in errors)
+
+
+def test_the_private_folder_and_the_task_prompt_are_ignored_by_git():
+    ignored = (HERE.parents[1] / ".gitignore").read_text(encoding="utf-8").splitlines()
+    assert {".local/", "02_PlanMyMeals_Final.md"} <= set(ignored)

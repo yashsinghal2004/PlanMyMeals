@@ -98,6 +98,10 @@ export interface Food {
   category: string;
   diet: Diet;
   allergens: string[];
+  /** "unknown" means an empty `allergens` list says nothing about safety. */
+  allergen_status?: "declared" | "unknown";
+  verification?: "sample" | "verified";
+  source?: string;
   macros: Macros;
 }
 

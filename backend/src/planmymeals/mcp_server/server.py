@@ -100,15 +100,7 @@ _DESTRUCTIVE = {**_WRITE_IDEMPOTENT, "destructiveHint": True}
 
 
 def food_out(food: FoodItem) -> FoodOut:
-    return FoodOut(
-        id=food.id,
-        name=food.name,
-        serving=food.serving,
-        category=food.category,
-        diet=food.diet,
-        allergens=sorted(food.allergens),
-        macros=food.macros,
-    )
+    return FoodOut.of(food)
 
 
 class PlanMyMealsMCP:
@@ -310,7 +302,8 @@ def build_server(
         limit: Annotated[int, Field(ge=1, le=25)] = 8,
         only_safe: Annotated[bool, Field(description="Hide foods that conflict with the user's diet/allergies")] = True,
     ) -> FoodSearchResult:
-        """Hybrid (BM25 + fuzzy) search over the verified food catalogue. Nutrition values are per serving."""
+        """Hybrid (BM25 + fuzzy) search over the food catalogue.
+        Values are per serving; check `verification` and `allergen_status`."""
         async with app.call("search_foods") as uid:
             app.screen(query)
             profile = await container.profiles.get(uid)
@@ -326,7 +319,12 @@ def build_server(
                 warnings: list[str] = []
                 if not safe:
                     clash = sorted(a.value for a in h.food.allergens & allergies)
-                    warnings = [f"Contains {', '.join(clash)}" if clash else f"Not {profile.diet.value}"]
+                    if clash:
+                        warnings = [f"Contains {', '.join(clash)}"]
+                    elif allergies and not h.food.allergens_known:
+                        warnings = ["Allergens unknown: not confirmed safe"]
+                    else:
+                        warnings = [f"Not {profile.diet.value}"]
                 out.append(
                     FoodHit(
                         **food_out(h.food).model_dump(exclude={"match"}),

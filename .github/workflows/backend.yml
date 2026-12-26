@@ -78,6 +78,10 @@ jobs:
         run: python -m evals.agent --mode fixture --gate --out agent-runs/fixture
       - name: Agent scenarios, offline assistant
         run: python -m evals.agent --mode offline --gate --out agent-runs/offline
+      - name: Clarify-before-saving scenarios (versioned multi-turn rubric)
+        run: >-
+          python -m evals.agent --mode offline --gate --scenarios evals/scenarios/dev_v2_clarify.jsonl
+          --out agent-runs/offline-clarify
       - name: Catalogue audit matches the data
         run: python -m evals.catalog_audit --check
       - name: Local trace check (stages linked, no user text)
@@ -110,12 +114,12 @@ jobs:
       - name: Run container and hit /health
         run: |
           docker run -d --name pmm -p 8000:8000 -e PMM_JWT_SECRET=ci-secret-ci-secret-ci-secret-1234 planmymeals:ci
-          for i in $(seq 1 30); do curl -fsS http://localhost:8000/health && exit 0; sleep 1; done
+          for _ in $(seq 1 30); do curl -fsS http://localhost:8000/health && exit 0; sleep 1; done
           docker logs pmm; exit 1
       - name: Run the MCP server from the same image and hit /health
         run: |
           docker run -d --name pmm-mcp -p 8001:8001 -e PMM_JWT_SECRET=ci-secret-ci-secret-ci-secret-1234             planmymeals:ci planmymeals-mcp http --host 0.0.0.0 --port 8001 --allowed-host localhost:8001
-          for i in $(seq 1 30); do curl -fsS http://localhost:8001/health && break; sleep 1; done
+          for _ in $(seq 1 30); do curl -fsS http://localhost:8001/health && break; sleep 1; done
           curl -fsS http://localhost:8001/health || { docker logs pmm-mcp; exit 1; }
           # unauthenticated MCP calls must be rejected
           test "$(curl -s -o /dev/null -w '%{http_code}' -X POST http://localhost:8001/mcp             -H 'Content-Type: application/json' -H 'Accept: application/json, text/event-stream'             -d '{"jsonrpc":"2.0","id":1,"method":"tools/list"}')" = "401"

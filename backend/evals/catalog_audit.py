@@ -83,6 +83,8 @@ async def build() -> str:
         "| Check | Flagged |",
         "|---|---|",
         f"| Indian dishes audited | {len(foods)} of {len(list(catalog))} foods |",
+        f"| dishes with a cited source checked against it | {sum(f.verified for f in foods)} |",
+        f"| dishes whose allergen status is unknown | {sum(not f.allergens_known for f in foods)} |",
         f"| a dish's own serving does not convert to one serving | {len(conversions)} |",
         f"| stated kcal differs from 4P+4C+9F by more than {ENERGY_TOLERANCE:.0%} | {len(energy)} |",
         f"| name suggests an allergen that is not listed | {len(allergens)} |",
@@ -99,8 +101,12 @@ async def build() -> str:
     if not (conversions or energy or allergens or contradictions):
         out.append("- nothing flagged")
     out += ["", "No allergen listed: " + ", ".join(silent) + ".", ""]
-    out += ["## Portion assumptions (unverified)", "", "| Dish | Serving | Grams |", "|---|---|---|"]
-    out += [f"| {f.name} | {f.serving} | {f.serving_g:g} |" for f in foods]
+    out += ["## Portion assumptions and provenance", "", "Nutrient values are per serving."]
+    out += ["", "| Dish | Serving | Grams | Source | Status |", "|---|---|---|---|---|"]
+    out += [
+        f"| {f.name} | {f.serving} | {f.serving_g:g} | {f.source} | {'verified' if f.verified else 'unverified'} |"
+        for f in foods
+    ]
     out += [
         "",
         "## What an everyday word does",

@@ -4,7 +4,7 @@ import { useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { api, ApiError } from "@/lib/api";
-import { streamChat } from "@/lib/sse";
+import { streamChat, type ClarifyOption } from "@/lib/sse";
 import { newActionId } from "@/lib/ids";
 import { suggestionsFor, type Chip } from "@/lib/suggestions";
 import { MessageBubble, type ChatMessage } from "@/components/chat/message-bubble";
@@ -64,6 +64,8 @@ interface SavedConversation {
     content: string;
     meta?: { tools?: string[]; cards?: string[]; provider?: string };
   }[];
+  /** A "which one?" still waiting for an answer. */
+  question?: ({ id: string; query: string; options: ClarifyOption[] } & Record<string, unknown>) | null;
 }
 
 const UNKNOWN_OUTCOME =
@@ -91,6 +93,8 @@ export function ChatWindow() {
   const [input, setInput] = useState("");
   const [busy, setBusy] = useState(false);
   const [status, setStatus] = useState("Thinking");
+  const [loading, setLoading] = useState<"no" | "yes" | "failed">("no"); // fetching a saved chat
+  const [attempt, setAttempt] = useState(0);
   const nextId = useRef(1);
   const endRef = useRef<HTMLDivElement>(null);
   const abortRef = useRef<AbortController | null>(null);
@@ -120,35 +124,45 @@ export function ChatWindow() {
     abortRef.current?.abort();
     idRef.current = urlId;
     setBusy(false);
+    setMessages([]);
     if (!urlId) {
-      setMessages([]);
+      setLoading("no");
       return;
     }
     let cancelled = false;
+    setLoading("yes");
     api<SavedConversation>(`/conversations/${encodeURIComponent(urlId)}`)
       .then((c) => {
         if (cancelled) return;
-        setMessages(
-          c.messages.map((m) => ({
-            id: nextId.current++,
-            role: m.role,
-            text: m.content,
-            tools: m.meta?.tools,
-            cards: m.meta?.cards,
-            provider: m.meta?.provider,
-          })),
-        );
+        const loaded: ChatMessage[] = c.messages.map((m) => ({
+          id: nextId.current++,
+          role: m.role,
+          text: m.content,
+          tools: m.meta?.tools,
+          cards: m.meta?.cards,
+          provider: m.meta?.provider,
+        }));
+        const last = loaded[loaded.length - 1];
+        if (c.question && last?.role === "assistant") {
+          last.question = { id: c.question.id, query: c.question.query, options: c.question.options };
+        }
+        setMessages(loaded);
+        setLoading("no");
       })
-      .catch(() => {
+      .catch((err) => {
         if (cancelled) return;
-        idRef.current = null;
-        setMessages([]);
-        window.history.replaceState(null, "", "/chat"); // deleted or never existed
+        if (err instanceof ApiError && err.status === 404) {
+          idRef.current = null;
+          setLoading("no");
+          window.history.replaceState(null, "", "/chat"); // deleted or never existed
+          return;
+        }
+        setLoading("failed");
       });
     return () => {
       cancelled = true;
     };
-  }, [urlId]);
+  }, [urlId, attempt]);
 
   const patchLast = useCallback((fn: (m: ChatMessage) => ChatMessage) => {
     setMessages((all) => {
@@ -162,7 +176,7 @@ export function ChatWindow() {
     options: { actionId?: string; clarificationId?: string; display?: string; retry?: boolean } = {},
   ) {
     const message = text.trim();
-    if (!message || busy) return;
+    if (!message || busy || loading !== "no") return;
     const actionId = options.actionId ?? newActionId();
     const again = { message, actionId, clarificationId: options.clarificationId };
     setInput("");
@@ -266,7 +280,7 @@ export function ChatWindow() {
     void send(input);
   }
 
-  const empty = messages.length === 0;
+  const empty = messages.length === 0 && loading === "no";
   const last = messages[messages.length - 1];
   const waiting = busy && last?.role === "assistant" && !last.text && !last.cards?.length;
 
@@ -274,6 +288,27 @@ export function ChatWindow() {
     <div className="flex h-full min-h-0 flex-col">
       <div className="flex-1 overflow-y-auto" role="log" aria-live="polite" aria-label="Conversation">
         <div className="mx-auto flex min-h-full max-w-3xl flex-col gap-4 px-4 py-6">
+          {loading === "yes" && (
+            <p className="my-auto text-center text-sm text-slate-500" role="status">
+              Loading this chat…
+            </p>
+          )}
+          {loading === "failed" && (
+            <div className="my-auto text-center text-sm text-slate-600" role="alert">
+              <p>This chat couldn’t be loaded. Nothing was changed.</p>
+              <Button
+                type="button"
+                variant="secondary"
+                className="mt-3"
+                onClick={() => {
+                  idRef.current = null; // so the effect fetches this chat again
+                  setAttempt((n) => n + 1);
+                }}
+              >
+                Try again
+              </Button>
+            </div>
+          )}
           {empty ? (
             <div className="my-auto text-center">
               <h1 className="text-2xl font-semibold tracking-tight">What do you want to do?</h1>
@@ -369,7 +404,7 @@ export function ChatWindow() {
               Stop
             </Button>
           ) : (
-            <Button type="submit" disabled={!input.trim()}>
+            <Button type="submit" disabled={!input.trim() || loading !== "no"}>
               Send
             </Button>
           )}
