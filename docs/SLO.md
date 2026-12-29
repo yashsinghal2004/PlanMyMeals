@@ -1,5 +1,7 @@
 # Service level objectives
 
+These are design targets for a deployment. None has been measured on real-user traffic.
+
 SLOs are targets for what users experience; alerts fire on **budget burn**, not on raw thresholds. Rules live in
 `deploy/monitoring/alerts.yaml`, the dashboard in `deploy/monitoring/grafana-dashboard.json`.
 

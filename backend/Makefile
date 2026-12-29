@@ -39,7 +39,7 @@ drift:  ## drift report for the current database (exit 3 = alert)
 migrate:  ## apply database migrations
 	alembic upgrade head
 
-check: lint type test eval contract model-check  ## everything CI runs
+check: lint type test eval contract model-check  ## main local checks (CI runs additional ones)
 
 run:
 	python -m planmymeals

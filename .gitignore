@@ -45,7 +45,7 @@ image.png
 backend/models/
 models/
 
-# local progress notes and the task prompt: never commit
+# local notes: never commit
 .local/
 02_PlanMyMeals.md
 02_PlanMyMeals_Final.md
