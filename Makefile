@@ -10,7 +10,7 @@ backend:           ## API on :8000
 frontend:          ## web app on :3000 (needs the API running)
 	cd frontend && npm run dev
 
-check: check-backend check-frontend  ## everything CI runs
+check: check-backend check-frontend  ## local lint, types, tests and builds (CI runs additional checks)
 
 check-backend:
 	$(MAKE) -C backend check

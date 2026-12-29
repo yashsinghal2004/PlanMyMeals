@@ -1,119 +1,166 @@
 # PlanMyMeals
 
-[![CI](https://github.com/yashsinghal2004/PlanMyMeals/actions/workflows/backend.yml/badge.svg)](https://github.com/yashsinghal2004/PlanMyMeals/actions/workflows/backend.yml)
+[![Backend CI](https://github.com/yashsinghal2004/PlanMyMeals/actions/workflows/backend.yml/badge.svg)](https://github.com/yashsinghal2004/PlanMyMeals/actions/workflows/backend.yml)
 [![Frontend CI](https://github.com/yashsinghal2004/PlanMyMeals/actions/workflows/frontend.yml/badge.svg)](https://github.com/yashsinghal2004/PlanMyMeals/actions/workflows/frontend.yml)
-![Next.js](https://img.shields.io/badge/Next.js-16-black)
-![Python](https://img.shields.io/badge/python-3.10%20|%203.12%20|%203.13-blue)
-![License](https://img.shields.io/badge/license-MIT-green)
 
-Logging a meal by chat should save what you meant, once. PlanMyMeals turns plain-English (and some Hinglish) messages
-into a food log and calorie-checked meal plans. A model (or a no-key rule parser) reads the message; code does the
-arithmetic, the writes and the safety checks.
+PlanMyMeals is a web app for logging meals and planning them by chat, in English and some Hinglish. Chat logging is
+only useful if it saves what you meant, once. The app asks when a food is unclear, does not save a retried send twice,
+and computes nutrition figures in code rather than trusting a language model's arithmetic.
 
-![An unclear dinner is asked about before the dal is saved (offline assistant, fictional account)](docs/images/clarify-desktop.png)
+![The assistant asks which dal was meant before saving it](docs/images/clarify-desktop.png)
 
-*Offline assistant, no AI model, fictional account. Captured by the browser test
-[`journey.spec.ts`](frontend/e2e/journey.spec.ts).*
+*Offline rule-based assistant (no AI model), fictional account, captured by the
+[browser test](frontend/e2e/journey.spec.ts). [Mobile view](docs/images/saved-mobile.png).*
 
-## Try it without a key
+## What you can do
 
-Needs Python 3.10+ and, for the one-time install, network access. The demo itself uses no key and no network.
+- **Log meals in a sentence.** "I had two rotis and chicken for lunch" saves the rotis and asks which chicken.
+- **Fix mistakes.** "Actually it was 3 rotis" or "undo that", or edit the entry on the Today page.
+- **Get a meal plan** of one to seven days that respects diet, allergies and a calorie target.
+- **Check progress** against calorie and macro targets.
+- **Connect other agents** through the included [MCP server](docs/OPERATIONS.md#mcp-server).
 
-```bash
-cd backend && pip install -e ".[dev]" && python -m evals.demo
-```
+## Run it
 
-It makes a scripted model save a meal and then fail, retries the same action, sends one action eight times at once,
-and prints the database rows: each action is saved once. (Windows PowerShell 5: run the two commands separately.)
-
-## Measured results
-
-Measured on 38 synthetic development scenarios, the offline assistant went from 29 to 37 completed, and from 3 cases with
-unwanted writes to 0. Every scenario was written by the coding agent that changed the code.
-
-| Run (each row is its own mode) | Completed | Cases with unwanted writes | Report |
-|---|---|---|---|
-| Offline assistant, before | 29/38 | 3/38 | [report](backend/evals/reports/offline_baseline_f9f1cd9_worktree/report.md) |
-| Offline assistant, now | 37/38 | 0/38 | [report](backend/evals/reports/offline_2026-12-25/report.md) |
-| Offline, ask-then-save rubric, now | 9/9 | 0/9 | [report](backend/evals/reports/offline_clarify_2026-12-25/report.md) |
-| Scripted model (tests plumbing, not language), now | 43/43 | 0/43 | [report](backend/evals/reports/fixture_2026-12-25/report.md) |
-| Real model, one run before its fixes | 35/38 | 1/38 | [report](backend/evals/reports/live_before_fix/report.md) |
-| Real model, re-run after fixes | **not measured**: 32/38 hit errors or fallback | n/a | [why](backend/evals/reports/live_after_fix/NOT_A_MODEL_RESULT.md) |
-
-**The limit that matters:** no real user and no independently written scenario has been evaluated, the latest prompt
-has not been measured against a model (two cases were rechecked), and the food catalogue is unverified sample data.
-This is not medical or allergy advice.
-
-## Look closer
-
-- **One failure traced to its fix:** [a timeout after the write](docs/RELIABILITY.md#failure-timeline); the headline
-  numbers [traced to raw rows](docs/CLAIM_TRACE.md).
-- **How it works:** [architecture](docs/ARCHITECTURE.md), [reliability and evaluation](docs/RELIABILITY.md),
-  [catalogue audit](docs/CATALOG_AUDIT.md), [operations, API and MCP](docs/OPERATIONS.md), [MLOps](docs/MLOPS.md).
-- **Pilot with people:** [guide](docs/pilot/GUIDE.md) is ready; **not run, no participants, no results**.
-- **CI:** [workflows](.github/workflows) (the badges above show `main`).
-
-## Architecture
-
-```mermaid
-flowchart LR
-    UI[Next.js web] -->|proxy + JWT| API[FastAPI]
-    EXT[MCP clients] --> MCP[MCP server]
-    API & MCP --> T[ChatTurnService<br/>replay, clarification, fallback]
-    T --> A[LangGraph tool-calling agent<br/>when a model is configured]
-    T --> O[Offline rule-based graph<br/>no key, or model down]
-    A & O --> S[services: tracking, planning, memory]
-    S -->|write + receipt, one transaction| DB[(SQLAlchemy / SQLite)]
-```
-
-Layers (dependencies point inward only): `api` → `agents` → `services` → `domain` (pure, no I/O). How a message becomes a
-row, and what happens when something fails: [docs/RELIABILITY.md](docs/RELIABILITY.md). The headline number traced to
-raw data: [docs/CLAIM_TRACE.md](docs/CLAIM_TRACE.md). Catalogue checks: [docs/CATALOG_AUDIT.md](docs/CATALOG_AUDIT.md). Design decisions:
-[docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
-
-## Quick start
-
-The repo is a monorepo: a **FastAPI backend** (`backend/`) and a **Next.js frontend** (`frontend/`).
+Requires Python 3.10+ and Node.js 20.9+. No API key is needed.
 
 ```bash
-git clone https://github.com/yashsinghal2004/PlanMyMeals && cd PlanMyMeals
-
-# 1. API  -> http://127.0.0.1:8000  (OpenAPI docs at /docs)
-cd backend
-python -m venv venv && source venv/bin/activate      # Windows: venv\Scripts\activate
+git clone https://github.com/yashsinghal2004/PlanMyMeals
+cd PlanMyMeals/backend
+python -m venv venv
+source venv/bin/activate          # Windows PowerShell: venv\Scripts\Activate.ps1
 pip install -e ".[dev]"
-python -m planmymeals
+python -m planmymeals             # API on http://127.0.0.1:8000, OpenAPI docs at /docs
+```
 
-# 2. Web app  -> http://localhost:3000   (second terminal)
+In a second terminal, from the repository root:
+
+```bash
 cd frontend
 cp .env.example .env.local
 npm install
-npm run dev
+npm run dev                       # web app on http://localhost:3000
 ```
 
-It works immediately with **no API key** (offline rule-based analyzer). To use an LLM, put `LLM_API_KEY=...` and `PMM_LLM_PROVIDER=openrouter` in `backend/.env` (free Grok via OpenRouter; `xai` and `openai` also work, see `backend/.env.example`).
+### Use a language model (optional)
 
-**Docker (web + API + MCP + Redis)**
+Without a key, a rule-based assistant handles common phrasings. To use a tool-calling model, set these in
+`backend/.env`:
+
+```bash
+LLM_API_KEY=your-key
+PMM_LLM_PROVIDER=openrouter       # or openai, xai
+```
+
+The provider then receives your messages, recent chat history and a profile summary. See
+[`backend/.env.example`](backend/.env.example) for model and endpoint overrides.
+
+### Docker
+
 ```bash
 export PMM_JWT_SECRET=$(python -c "import secrets; print(secrets.token_urlsafe(48))")
-docker compose up --build            # web :3000, API :8000, MCP :8001
+docker compose up --build         # web :3000, API :8000, MCP :8001, plus Redis
 ```
-Both images are multi-stage, run as a non-root user and have health checks.
 
-**Developer commands** from the repo root: `make install`, `make backend`, `make frontend`, `make check` (everything CI runs), `make up`.
+In PowerShell, set the secret with
+`$env:PMM_JWT_SECRET = python -c "import secrets; print(secrets.token_urlsafe(48))"`.
 
-## Safety and privacy
+### See failure recovery
 
-Crisis and disordered-eating messages are answered by code before any model call, plans have calorie floors, and each
-account sees only its own data. With a model configured, the provider receives your messages, recent chat history and
-a profile summary; with no key, nothing leaves the server.
-[Details](docs/OPERATIONS.md#safety-security--privacy).
+From `backend/`, after installing:
 
-## Disclaimer
+```bash
+python -m evals.demo
+```
 
-PlanMyMeals provides general nutrition information, **not medical advice**. Consult a qualified professional before
-changing your diet.
+A scripted model saves a meal and then times out, the same action is retried, and another is sent eight times at once.
+The script prints the database rows: each action is saved once. It needs no key or network.
+
+## How it works
+
+```mermaid
+flowchart LR
+    UI[Next.js web app] -->|proxy adds token| API[FastAPI]
+    EXT[MCP clients] --> MCP[MCP server]
+    API -->|chat| T[ChatTurnService<br/>replay, clarification, fallback]
+    T --> A[LangGraph tool-calling agent<br/>when a model is configured]
+    T --> O[Rule-based assistant<br/>no key, or model failed]
+    A & O --> S[Services: tracking, planning, profile]
+    API & MCP --> S
+    S -->|entry + receipt, one transaction| DB[(SQLite or PostgreSQL)]
+```
+
+- **The model chooses tools and words; code decides.** Targets, portions, totals, allergy and diet filtering and plan
+  verification are plain code. A reply containing an unverified calorie or macro figure is repaired or replaced.
+- **Retries are safe.** Each send carries an action id, and each write stores a receipt in the same transaction. A
+  repeated action returns the stored outcome instead of writing again.
+- **Clarifications are stored rows.** Your answer is applied by code, without another model call.
+- **Failures are reported.** If the model fails before writing, the rule-based assistant answers and says so. If it
+  fails after writing, the reply lists what was saved and the model is not run again.
+
+More: [architecture](docs/ARCHITECTURE.md) and [reliability](docs/RELIABILITY.md).
+
+## Evaluation
+
+Evaluation uses synthetic development scenarios created alongside the implementation. Independent evaluation and
+real-user validation remain pending.
+
+Measured on 38 synthetic development scenarios, the offline rule-based assistant (no AI model) went from 29 to 37 completed, and
+from 3 cases with unwanted writes to 0. Some fixes were written after seeing those cases fail, so this shows that known
+failures were fixed, not how well new phrasings work.
+
+| Run | Completed | Cases with unwanted writes | Report |
+|---|---|---|---|
+| Offline assistant, before | 29/38 | 3/38 | [report](backend/evals/reports/offline_baseline_f9f1cd9_worktree/report.md) |
+| Offline assistant, after | 37/38 | 0/38 | [report](backend/evals/reports/offline_2026-12-25/report.md) |
+| Offline, ask-then-save scenarios | 9/9 | 0/9 | [report](backend/evals/reports/offline_clarify_2026-12-25/report.md) |
+| Scripted model (tests tools and transactions, not language) | 43/43 | 0/43 | [report](backend/evals/reports/fixture_2026-12-25/report.md) |
+| Real model (`openai/gpt-oss-120b`), before its fixes | 35/38 | 1/38 | [report](backend/evals/reports/live_before_fix/report.md) |
+| Real model, full re-run after fixes | **not measured**: 32/38 hit errors or fallback | n/a | [note](backend/evals/reports/live_after_fix/NOT_A_MODEL_RESULT.md) |
+
+Each row is a separate kind of run. Method, provenance and limits: [docs/EVALUATION.md](docs/EVALUATION.md).
+
+## Tests
+
+```bash
+# from backend/
+ruff check src tests evals
+ruff format --check src tests evals
+mypy src
+pytest
+
+# from frontend/
+npm run check                     # lint, types, unit tests, production build
+npx playwright install chromium   # once
+npm run e2e                       # browser journey; needs the backend installed for `python`
+```
+
+[CI](.github/workflows) also runs the evaluation gates, data checks, dependency audits and container builds.
+
+## Limitations
+
+- There are no real-user results. A [pilot guide](docs/pilot/GUIDE.md) is ready but has not been run.
+- The latest prompt has not been measured against a model on the full scenario set.
+- The 120-item food catalogue is unverified sample data. An empty allergen list does not mean a food is free of
+  allergens.
+- The default deployment runs one replica (SQLite).
+
+This app gives general nutrition information, **not medical or allergy advice**. Crisis and disordered-eating messages
+are answered by fixed code before any model call, and plans have calorie floors. See
+[safety and privacy](docs/OPERATIONS.md#safety-and-privacy).
+
+## Documentation
+
+| Page | Contents |
+|---|---|
+| [Architecture](docs/ARCHITECTURE.md) | Components, agent loop, state, planning and retrieval |
+| [Reliability](docs/RELIABILITY.md) | Retries, transactions, recovery |
+| [Evaluation](docs/EVALUATION.md) | Scenarios, results, provenance, reproduction |
+| [Operations](docs/OPERATIONS.md) | Configuration, API, MCP, monitoring, deployment |
+| [ML operations](docs/MLOPS.md) and [model card](docs/MODEL_CARD.md) | Retrieval-confidence model, drift, retraining |
+| [Catalogue audit](docs/CATALOG_AUDIT.md) | Food data checks and provenance |
+| [Runbook](docs/RUNBOOK.md) and [SLOs](docs/SLO.md) | Operating targets and incident steps |
 
 ## License
 
-MIT
+[MIT](LICENSE), Copyright (c) 2026 Yash Singhal.

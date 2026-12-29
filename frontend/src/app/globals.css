@@ -4,7 +4,7 @@
 @custom-variant dark (&:where(.dark, .dark *));
 
 /*
- * Design tokens (same system as the IP Assistant UI). Components carry no colours of their own: they use Tailwind's
+ * Design tokens. Components carry no colours of their own: they use Tailwind's
  * `slate` (neutrals), `brand` (the accent, indigo) and a few tinted status colours. Re-defining those scales here
  * restyles every component at once, and the `.dark` block below re-maps the same variables for the dark theme.
  */

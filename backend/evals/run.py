@@ -3,7 +3,7 @@
     python -m evals.run                 # retrieval, extraction (rule-based) and planner evals
     python -m evals.run --llm openai    # additionally evaluate the OpenAI analyzer (needs a key)
 
-Writes evals/results.md and evals/results.json. Every number in the README comes from here.
+Writes evals/results.md and evals/results.json. The component figures in docs/EVALUATION.md come from here.
 """
 
 from __future__ import annotations

@@ -1,6 +1,6 @@
 import { ApiError } from "@/lib/api";
 
-/** Events sent by POST /api/v1/chat/stream (same vocabulary as the IP Assistant stream). */
+/** Events sent by POST /api/v1/chat/stream. */
 export type StreamEvent =
   | { type: "conversation"; id: string }
   | { type: "token"; content: string }

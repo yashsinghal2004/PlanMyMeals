@@ -1,5 +1,7 @@
 # Runbook
 
+Procedures for operating a deployment. They have not been exercised in a live service with real users.
+
 On-call entry point for the PlanMyMeals backend. Each alert in `deploy/monitoring/alerts.yaml` links to a section here.
 Dashboards: scrape `/metrics` (Prometheus) and traces via OTLP. First move in any incident: **check `/ready` and
 `kubectl rollout history deploy/planmymeals`; if the incident started with a deploy, `kubectl rollout undo` first,
